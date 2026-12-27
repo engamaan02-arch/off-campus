@@ -1,12 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Ban,
   Calendar,
+  Check,
   Coffee,
+  Compass,
   Flag,
   LayoutGrid,
   LogOut,
   MapPin,
   MessageCircle,
+  Search,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -14,8 +18,8 @@ import {
   UploadCloud,
   UserCheck,
   UserCircle2,
+  UserPlus,
   Users,
-  Ban,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -23,8 +27,11 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   BUDGET_OPTIONS,
   CAFE_VIBE_OPTIONS,
+  CAMPUS_DIRECTORY,
+  COMMUNITY_CIRCLES,
   CONVERSATION_STYLES,
   DRINK_OPTIONS,
+  EDITORIAL_IMAGES,
   ENERGY_TIMINGS,
   ICEBREAKER_PROMPTS,
   INTEREST_OPTIONS,
@@ -34,10 +41,18 @@ import {
 } from '../lib/constants';
 import AppShell from '../components/AppShell';
 import Avatar from '../components/Avatar';
+import CampusMatchModal from '../components/CampusMatchModal';
 import IdPreview from '../components/IdPreview';
 import Modal from '../components/Modal';
 import QrPass from '../components/QrPass';
 import StatusBadge from '../components/StatusBadge';
+
+const EVENT_BANNERS = [
+  EDITORIAL_IMAGES.heroCafe,
+  EDITORIAL_IMAGES.eventGathering,
+  EDITORIAL_IMAGES.campusCourtyard,
+  EDITORIAL_IMAGES.communityStudy,
+];
 
 export default function StudentDashboard() {
   const { user, setUser, latestVerification, refreshMe } = useAuth();
@@ -50,10 +65,40 @@ export default function StudentDashboard() {
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  // Discovery states (communities, campuses, people, events filters)
+  const [communitySearch, setCommunitySearch] = useState('');
+  const [communityCat, setCommunityCat] = useState('All');
+  const [joinedCommunities, setJoinedCommunities] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('cc_joined_communities') || '[]');
+      return Array.isArray(saved) && saved.length ? saved : ['builders-ai'];
+    } catch {
+      return ['builders-ai'];
+    }
+  });
+  const [activeCommunity, setActiveCommunity] = useState(null);
+
+  const [campusSearch, setCampusSearch] = useState('');
+  const [activeCampus, setActiveCampus] = useState(null);
+
+  const [eventSearch, setEventSearch] = useState('');
+  const [eventVibeFilter, setEventVibeFilter] = useState('all');
+
+  const [connectedIds, setConnectedIds] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('cc_connected_peers') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
   // Report / Block modal
   const [reportModal, setReportModal] = useState({ open: false, member: null, action_type: 'report' });
   const [reportCategory, setReportCategory] = useState('harassment');
   const [reportReason, setReportReason] = useState('');
+
+  // Spotify-inspired Campus Match Reveal modal
+  const [matchRevealPeer, setMatchRevealPeer] = useState(null);
 
   // Profile quick edit state
   const [profileForm, setProfileForm] = useState(null);
@@ -65,6 +110,22 @@ export default function StudentDashboard() {
     setToast({ msg, tone });
     setTimeout(() => setToast(null), 4000);
   };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cc_joined_communities', JSON.stringify(joinedCommunities));
+    } catch {
+      // ignore
+    }
+  }, [joinedCommunities]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cc_connected_peers', JSON.stringify(connectedIds));
+    } catch {
+      // ignore
+    }
+  }, [connectedIds]);
 
   const loadData = useCallback(async () => {
     try {
@@ -118,7 +179,6 @@ export default function StudentDashboard() {
     }
   }, []);
 
-  // Poll chat every 4s + optional Supabase Realtime subscription
   useEffect(() => {
     if (!selectedGroupId) return;
     loadMessages(selectedGroupId);
@@ -147,6 +207,76 @@ export default function StudentDashboard() {
   }, [messages.length, tab]);
 
   const selectedGroup = groups.find((g) => g.id === selectedGroupId) || null;
+
+  // Derived unique peers from active groups (real backend data)
+  const discoveredPeers = useMemo(() => {
+    const map = new Map();
+    groups.forEach((g) => {
+      (g.members || []).forEach((m) => {
+        if (m.user_id !== user?.id && !map.has(m.user_id)) {
+          map.set(m.user_id, { ...m, group_name: g.name, group_id: g.id, group: g, compatibility_score: g.compatibility_score });
+        }
+      });
+    });
+    return Array.from(map.values());
+  }, [groups, user?.id]);
+
+  const filteredCommunities = useMemo(() => {
+    const q = communitySearch.trim().toLowerCase();
+    return COMMUNITY_CIRCLES.filter((c) => {
+      const matchCat = communityCat === 'All' || c.category === communityCat;
+      const matchQ =
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q) ||
+        c.tags.some((t) => t.toLowerCase().includes(q));
+      return matchCat && matchQ;
+    });
+  }, [communitySearch, communityCat]);
+
+  const filteredCampuses = useMemo(() => {
+    const q = campusSearch.trim().toLowerCase();
+    if (!q) return CAMPUS_DIRECTORY;
+    return CAMPUS_DIRECTORY.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.area.toLowerCase().includes(q) ||
+        c.vibe.toLowerCase().includes(q) ||
+        c.clubs.some((cl) => cl.toLowerCase().includes(q))
+    );
+  }, [campusSearch]);
+
+  const filteredEvents = useMemo(() => {
+    const q = eventSearch.trim().toLowerCase();
+    return events.filter((ev) => {
+      const matchVibe = eventVibeFilter === 'all' || ev.vibe_tag === eventVibeFilter;
+      const matchQ =
+        !q ||
+        ev.title?.toLowerCase().includes(q) ||
+        ev.cafe_name?.toLowerCase().includes(q) ||
+        ev.description?.toLowerCase().includes(q);
+      return matchVibe && matchQ;
+    });
+  }, [events, eventSearch, eventVibeFilter]);
+
+  const toggleJoinCommunity = (circle) => {
+    setJoinedCommunities((prev) => {
+      const exists = prev.includes(circle.id);
+      notify(exists ? `Left ${circle.name}.` : `Joined ${circle.name}!`, exists ? 'ochre' : 'sage');
+      return exists ? prev.filter((id) => id !== circle.id) : [...prev, circle.id];
+    });
+  };
+
+  const toggleConnectPeer = (peer) => {
+    setConnectedIds((prev) => {
+      const exists = prev.includes(peer.user_id);
+      notify(
+        exists ? `Connection request withdrawn.` : `Connection request sent to ${peer.display_name}!`,
+        exists ? 'ochre' : 'cyan'
+      );
+      return exists ? prev.filter((id) => id !== peer.user_id) : [...prev, peer.user_id];
+    });
+  };
 
   const handleRsvp = async (ev) => {
     if (!isVerified) {
@@ -220,7 +350,7 @@ export default function StudentDashboard() {
       notify(
         reportModal.action_type === 'block'
           ? 'Member blocked from future matches and logged for safety review.'
-          : 'Report submitted privately to OffCampus admins.',
+          : 'Report submitted privately to Campus Connect admins.',
         'sage'
       );
     } catch (err) {
@@ -271,16 +401,19 @@ export default function StudentDashboard() {
   };
 
   const navItems = [
-    { key: 'overview', label: 'Overview', icon: LayoutGrid },
-    { key: 'groups', label: 'Match Groups', icon: Users, badge: groups.length },
-    { key: 'events', label: 'Cafe Events', icon: Calendar },
+    { key: 'overview', label: 'Home', icon: LayoutGrid },
+    { key: 'groups', label: 'Match Circles', icon: MessageCircle, badge: groups.length },
+    { key: 'communities', label: 'Communities', icon: Sparkles },
+    { key: 'campuses', label: 'Campuses', icon: Compass },
+    { key: 'people', label: 'People', icon: Users },
+    { key: 'events', label: 'Events', icon: Calendar },
     { key: 'profile', label: 'Profile & ID', icon: UserCircle2 },
   ];
 
   const verificationBanner = !isVerified && (
     <div
-      className={`alert ${user?.verification_status === 'rejected' ? 'alert-clay' : 'alert-ochre'}`}
-      style={{ marginBottom: 20, justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' }}
+      className={`alert ${user?.verification_status === 'rejected' ? 'alert-clay' : 'alert-ochre'} anim-enter`}
+      style={{ marginBottom: 22, justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' }}
     >
       <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flex: 1, minWidth: 220 }}>
         <ShieldAlert size={19} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -294,10 +427,10 @@ export default function StudentDashboard() {
           </strong>
           <div style={{ fontSize: 13.5, marginTop: 2 }}>
             {user?.verification_status === 'pending'
-              ? 'You can browse events and edit your profile anytime while our team checks your ID.'
+              ? 'Explore communities, campuses, and events while our team verifies your ID.'
               : user?.verification_status === 'rejected'
                 ? user?.verification_rejection_reason || 'Please upload a clearer photo of your valid student ID.'
-                : 'Upload once to our private storage vault. Group matching and event RSVPs unlock immediately after approval.'}
+                : 'Upload once to our private storage vault to unlock group chat, matching, and event RSVPs.'}
           </div>
         </div>
       </div>
@@ -310,133 +443,436 @@ export default function StudentDashboard() {
   );
 
   return (
-    <AppShell navItems={navItems} activeKey={tab} onSelect={setTab}>
+    <AppShell navItems={navItems} activeKey={tab} onSelect={setTab} subtitle="Student Space">
       {toast && (
-        <div
-          className={`alert alert-${toast.tone}`}
-          style={{
-            position: 'fixed',
-            bottom: 24,
-            right: 24,
-            zIndex: 120,
-            boxShadow: 'var(--shadow-md)',
-            maxWidth: 380,
-          }}
-        >
+        <div className={`alert alert-${toast.tone} toast-floating`}>
           <span>{toast.msg}</span>
         </div>
       )}
 
       {verificationBanner}
 
-      {/* OVERVIEW */}
+      {/* ============================================
+          HOME / DASHBOARD
+          ============================================ */}
       {tab === 'overview' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
-            <div>
-              <span className="eyebrow">Welcome back</span>
-              <h1 style={{ fontSize: 'clamp(28px, 3.4vw, 38px)', marginTop: 4 }}>
-                Good to see you, {user?.display_name || user?.full_name || 'friend'}.
-              </h1>
-              <p className="muted" style={{ marginTop: 4 }}>
-                {user?.college_name || 'Set your college'} · {user?.city_area || 'Pune'}
+        <div key="overview" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+          {/* Personalized Editorial Welcome */}
+          <div className="grid-asym" style={{ alignItems: 'stretch' }}>
+            <div className="card-latte" style={{ borderRadius: 26, padding: 'clamp(24px, 3vw, 34px)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <span className="eyebrow" style={{ color: 'var(--apricot-deep)' }}>Your digital campus</span>
+                <StatusBadge status={user?.verification_status || 'unverified'} />
+              </div>
+
+              <div>
+                <h1 style={{ fontSize: 'clamp(30px, 3.6vw, 44px)', fontWeight: 500 }}>
+                  Welcome back, {user?.display_name || user?.full_name || 'friend'}.
+                </h1>
+                <p className="muted" style={{ marginTop: 8, fontSize: 15 }}>
+                  {user?.college_name || 'Set your college'} · {user?.city_area || 'Pune'} ·{' '}
+                  {labelFor(DRINK_OPTIONS, user?.drink_preference)} lover
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                <button className="btn btn-primary btn-sm" onClick={() => setTab('groups')}>
+                  <MessageCircle size={15} /> Open match circles
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => setTab('communities')}>
+                  <Sparkles size={15} /> Browse communities
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setTab('campuses')}>
+                  Explore campuses →
+                </button>
+              </div>
+            </div>
+
+            <div className="photo-card" style={{ borderRadius: 26 }}>
+              <div className="photo-frame" style={{ height: '100%', minHeight: 230 }}>
+                <img src={EDITORIAL_IMAGES.heroCafe} alt="Students gathered at a sunlit cafe" />
+                <div className="photo-overlay-top">
+                  <span className="badge badge-glass">Weekly drop</span>
+                  <span className="badge badge-espresso">{groups.length} active</span>
+                </div>
+                <div className="photo-overlay-bottom">
+                  <div className="mono" style={{ fontSize: 11, opacity: 0.9 }}>FEATURED THIS WEEK</div>
+                  <div className="font-display" style={{ fontSize: 22, color: '#fff', marginTop: 4 }}>
+                    {groups[0]?.name || 'Cross-College Coffee Tables'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Soft Pastel Snapshot Row */}
+          <div className="grid-3">
+            <div className="card-cyan" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="eyebrow" style={{ color: 'var(--cyan-deep)' }}>Active Circles</span>
+                <Users size={17} color="var(--cyan-deep)" />
+              </div>
+              <div className="stat-num">{groups.length}</div>
+              <p className="muted" style={{ fontSize: 13.5 }}>
+                {groups[0]?.meetup_slot || 'Fresh cross-college cohorts drop weekly.'}
               </p>
             </div>
-            <StatusBadge status={user?.verification_status || 'unverified'} />
+
+            <div className="card-olive" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="eyebrow" style={{ color: 'var(--olive-deep)' }}>Your RSVPs</span>
+                <Calendar size={17} color="var(--olive-deep)" />
+              </div>
+              <div className="stat-num">{events.filter((e) => e.my_rsvp === 'confirmed').length}</div>
+              <p className="muted" style={{ fontSize: 13.5 }}>
+                {events.length} open events across partner cafes.
+              </p>
+            </div>
+
+            <div className="card-pink" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="eyebrow" style={{ color: 'var(--pink-deep)' }}>Communities</span>
+                <Sparkles size={17} color="var(--pink-deep)" />
+              </div>
+              <div className="stat-num">{joinedCommunities.length}</div>
+              <p className="muted" style={{ fontSize: 13.5 }}>
+                {COMMUNITY_CIRCLES.length} curated interest circles to explore.
+              </p>
+            </div>
+          </div>
+
+          {/* Suggested People & Trending Discussions */}
+          <div className="grid-asym">
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div>
+                  <span className="eyebrow">Recommended connections</span>
+                  <h2 style={{ fontSize: 24, marginTop: 2 }}>Students in your circles</h2>
+                </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => setTab('people')}>See all</button>
+              </div>
+              {discoveredPeers.length === 0 ? (
+                <p className="muted" style={{ fontSize: 14 }}>
+                  Once verified and matched into a cohort, you&apos;ll see peers from other campuses right here.
+                </p>
+              ) : (
+                <div className="grid-2" style={{ gap: 12 }}>
+                  {discoveredPeers.slice(0, 4).map((peer) => {
+                    const isConnected = connectedIds.includes(peer.user_id);
+                    return (
+                      <div key={peer.user_id} className="card-soft" style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <Avatar name={peer.display_name} size={42} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, fontSize: 14 }}>{peer.display_name}</div>
+                          <div className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {peer.college_name}
+                          </div>
+                        </div>
+                        <button
+                          className="btn btn-accent btn-sm"
+                          style={{ padding: '6px 10px' }}
+                          title="Reveal Campus Match"
+                          onClick={() => setMatchRevealPeer(peer)}
+                        >
+                          <Sparkles size={14} />
+                        </button>
+                        <button
+                          className={`btn btn-sm ${isConnected ? 'btn-sage' : 'btn-secondary'}`}
+                          style={{ padding: '6px 10px' }}
+                          onClick={() => toggleConnectPeer(peer)}
+                        >
+                          {isConnected ? <Check size={14} /> : <UserPlus size={14} />}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <span className="eyebrow" style={{ color: 'var(--pink-deep)' }}>Trending now</span>
+                  <h2 style={{ fontSize: 24, marginTop: 2 }}>Discussions</h2>
+                </div>
+                <button className="btn btn-ghost btn-sm" onClick={() => setTab('communities')}>Browse</button>
+              </div>
+              {COMMUNITY_CIRCLES.slice(0, 2).flatMap((c) =>
+                c.discussions.slice(0, 1).map((d, i) => (
+                  <div key={`${c.id}-${i}`} className="card-soft" style={{ padding: 14 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
+                      <strong style={{ color: 'var(--coral-deep)' }}>{c.name}</strong>
+                      <span className="muted">{d.time}</span>
+                    </div>
+                    <p style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>&ldquo;{d.text}&rdquo;</p>
+                    <div className="muted" style={{ fontSize: 12, marginTop: 5 }}>
+                      — {d.author} · {d.college}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Campus Discovery Strip */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <span className="eyebrow" style={{ color: 'var(--olive-deep)' }}>Campus spotlight</span>
+                <h2 style={{ fontSize: 26, marginTop: 2 }}>Explore other colleges</h2>
+              </div>
+              <button className="btn btn-secondary btn-sm" onClick={() => setTab('campuses')}>All campuses →</button>
+            </div>
+            <div className="grid-3">
+              {CAMPUS_DIRECTORY.slice(0, 3).map((campus) => (
+                <button
+                  key={campus.id}
+                  type="button"
+                  className="photo-card"
+                  style={{ textAlign: 'left', cursor: 'pointer', padding: 0 }}
+                  onClick={() => { setActiveCampus(campus); setTab('campuses'); }}
+                >
+                  <div className="photo-frame" style={{ height: 150 }}>
+                    <img src={campus.image} alt={campus.name} />
+                    <div className="photo-overlay-top">
+                      <span className="badge badge-glass">{campus.short}</span>
+                      <span className="badge badge-espresso">{campus.area}</span>
+                    </div>
+                  </div>
+                  <div style={{ padding: 16 }}>
+                    <div style={{ fontWeight: 600, fontSize: 15.5 }}>{campus.name}</div>
+                    <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>{campus.vibe}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================
+          COMMUNITIES
+          ============================================ */}
+      {tab === 'communities' && (
+        <div key="communities" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <span className="eyebrow" style={{ color: 'var(--pink-deep)' }}>Interest-based circles</span>
+              <h1 style={{ fontSize: 34, marginTop: 4 }}>Communities</h1>
+              <p className="muted">Join small cross-campus groups built around shared hobbies, discussions, and weekend meetups.</p>
+            </div>
+            <div style={{ position: 'relative', minWidth: 240 }}>
+              <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12, top: 12 }} />
+              <input
+                className="input"
+                style={{ paddingLeft: 36 }}
+                placeholder="Search circles or tags…"
+                value={communitySearch}
+                onChange={(e) => setCommunitySearch(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="seg-tabs">
+            {['All', 'Tech & Startups', 'Culture & Arts', 'Creative', 'Wellness & Play'].map((cat) => (
+              <button key={cat} className={`seg-tab ${communityCat === cat ? 'active' : ''}`} onClick={() => setCommunityCat(cat)}>
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid-2">
+            {filteredCommunities.map((circle) => {
+              const joined = joinedCommunities.includes(circle.id);
+              return (
+                <div key={circle.id} className="photo-card">
+                  <div className="photo-frame" style={{ height: 190 }}>
+                    <img src={circle.image} alt={circle.name} />
+                    <div className="photo-overlay-top">
+                      <span className="badge badge-glass">{circle.category}</span>
+                      {joined && <span className="badge" style={{ background: 'var(--olive)', color: 'var(--text-primary)' }}>Joined</span>}
+                    </div>
+                  </div>
+                  <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
+                    <div>
+                      <h3 style={{ fontSize: 23 }}>{circle.name}</h3>
+                      <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>{circle.cadence}</div>
+                    </div>
+                    <p className="muted" style={{ fontSize: 14, flex: 1 }}>{circle.description}</p>
+                    <div className="chip-group">
+                      {circle.tags.map((t) => (
+                        <span key={t} className="badge badge-neutral" style={{ fontSize: 11.5 }}>{t}</span>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingTop: 6 }}>
+                      <div className="avatar-stack">
+                        {circle.membersPreview.map((m) => (
+                          <Avatar key={m} name={m} size={30} style={{ border: '2px solid #fff' }} />
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => setActiveCommunity(circle)}>
+                          View feed
+                        </button>
+                        <button
+                          className={`btn btn-sm ${joined ? 'btn-sage' : 'btn-primary'}`}
+                          onClick={() => toggleJoinCommunity(circle)}
+                        >
+                          {joined ? 'Joined' : 'Join circle'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ============================================
+          CAMPUS DISCOVERY
+          ============================================ */}
+      {tab === 'campuses' && (
+        <div key="campuses" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <span className="eyebrow" style={{ color: 'var(--olive-deep)' }}>Cross-college explorer</span>
+              <h1 style={{ fontSize: 34, marginTop: 4 }}>Campus Discovery</h1>
+              <p className="muted">Explore neighboring college cultures, active student clubs, and favorite hangout zones.</p>
+            </div>
+            <div style={{ position: 'relative', minWidth: 240 }}>
+              <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12, top: 12 }} />
+              <input
+                className="input"
+                style={{ paddingLeft: 36 }}
+                placeholder="Search college or area…"
+                value={campusSearch}
+                onChange={(e) => setCampusSearch(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="grid-3">
-            <div className="card-latte" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="eyebrow">Active Tables</span>
-                <Users size={17} color="var(--espresso)" />
+            {filteredCampuses.map((campus) => (
+              <div key={campus.id} className="photo-card">
+                <div className="photo-frame" style={{ height: 185 }}>
+                  <img src={campus.image} alt={campus.name} />
+                  <div className="photo-overlay-top">
+                    <span className="badge badge-glass">{campus.area}</span>
+                    <span className="badge badge-espresso">{campus.short}</span>
+                  </div>
+                </div>
+                <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                  <h3 style={{ fontSize: 20 }}>{campus.name}</h3>
+                  <p className="muted" style={{ fontSize: 13.5, flex: 1 }}>{campus.spotlight}</p>
+                  <div className="chip-group">
+                    {campus.clubs.map((cl) => (
+                      <span key={cl} className="badge badge-neutral" style={{ fontSize: 11.5 }}>{cl}</span>
+                    ))}
+                  </div>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    style={{ alignSelf: 'flex-start', marginTop: 4 }}
+                    onClick={() => setActiveCampus(campus)}
+                  >
+                    Explore campus →
+                  </button>
+                </div>
               </div>
-              <div className="font-display" style={{ fontSize: 34 }}>{groups.length}</div>
-              <p className="muted" style={{ fontSize: 13.5 }}>
-                {groups.length > 0
-                  ? `Next meetup: ${groups[0].meetup_slot}`
-                  : 'New cross-college cohorts drop every week.'}
-              </p>
-              <button className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => setTab('groups')}>
-                Open group chat
-              </button>
-            </div>
+            ))}
+          </div>
+        </div>
+      )}
 
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="eyebrow">Your Cafe RSVPs</span>
-                <Calendar size={17} color="var(--sage)" />
-              </div>
-              <div className="font-display" style={{ fontSize: 34 }}>
-                {events.filter((e) => e.my_rsvp === 'confirmed').length}
-              </div>
-              <p className="muted" style={{ fontSize: 13.5 }}>
-                {events.length} open cafe slots across Pune this week.
-              </p>
-              <button className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => setTab('events')}>
-                Browse events
-              </button>
-            </div>
-
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="eyebrow">Cafe Rhythm</span>
-                <Coffee size={17} color="var(--terracotta)" />
-              </div>
-              <div style={{ fontWeight: 700, fontSize: 18, marginTop: 4 }}>
-                {labelFor(DRINK_OPTIONS, user?.drink_preference)} · ₹{user?.budget_band || '300-500'}
-              </div>
-              <p className="muted" style={{ fontSize: 13.5 }}>
-                {labelFor(CAFE_VIBE_OPTIONS, user?.cafe_vibe)} · {labelFor(ENERGY_TIMINGS, user?.energy_timing)}
-              </p>
-              <button className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => setTab('profile')}>
-                Edit preferences
-              </button>
-            </div>
+      {/* ============================================
+          PEOPLE DISCOVERY
+          ============================================ */}
+      {tab === 'people' && (
+        <div key="people" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div>
+            <span className="eyebrow" style={{ color: 'var(--cyan-deep)' }}>Verified peers</span>
+            <h1 style={{ fontSize: 34, marginTop: 4 }}>People Discovery</h1>
+            <p className="muted">Connect with students from other campuses who share your interests and social energy.</p>
           </div>
 
-          {groups.length > 0 && (
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <div>
-                  <span className="mono badge badge-espresso">{groups[0].cohort_code}</span>
-                  <h3 style={{ fontSize: 24, marginTop: 8 }}>{groups[0].name}</h3>
-                  <p className="muted" style={{ fontSize: 13.5 }}>{groups[0].cafe_suggestion} · {groups[0].meetup_slot}</p>
-                </div>
-                <span className="badge badge-sage">{groups[0].compatibility_score}% vibe match</span>
-              </div>
-              <div className="card-soft" style={{ fontSize: 13.5, color: 'var(--cocoa)' }}>
-                <strong style={{ color: 'var(--terracotta)' }}>Why you matched:</strong> {groups[0].my_reason || groups[0].match_reason}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                {groups[0].members.map((m) => (
-                  <div key={m.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px 6px 6px', borderRadius: 999, background: 'var(--bg-latte-soft)', border: '1px solid var(--border)' }}>
-                    <Avatar name={m.display_name} size={28} />
-                    <div style={{ fontSize: 12.5 }}>
-                      <strong>{m.display_name}</strong>
-                      <span className="muted"> · {m.college_name.split(' ')[0]}</span>
+          {discoveredPeers.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: 48 }}>
+              <Users size={34} color="var(--text-muted)" style={{ marginBottom: 10 }} />
+              <h3 style={{ fontSize: 22 }}>No matched peers yet</h3>
+              <p className="muted" style={{ maxWidth: 420, margin: '8px auto 0' }}>
+                Verify your college ID so we can introduce you to verified students across Pune colleges.
+              </p>
+            </div>
+          ) : (
+            <div className="grid-3">
+              {discoveredPeers.map((peer) => {
+                const isConnected = connectedIds.includes(peer.user_id);
+                return (
+                  <div key={peer.user_id} className="card card-hover" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <Avatar name={peer.display_name} size={48} />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <h3 style={{ fontSize: 19 }}>{peer.display_name}</h3>
+                        <div className="muted" style={{ fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {peer.college_name}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="card-soft" style={{ padding: 12, fontSize: 13 }}>
+                      <div className="muted" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Shared circle</div>
+                      <div style={{ fontWeight: 600, marginTop: 2 }}>{peer.group_name}</div>
+                      <span className="badge badge-sage" style={{ marginTop: 6, fontSize: 11 }}>{peer.compatibility_score}% vibe match</span>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        className="btn btn-accent btn-sm"
+                        style={{ flex: 1 }}
+                        onClick={() => setMatchRevealPeer(peer)}
+                      >
+                        <Sparkles size={14} /> Match Reveal
+                      </button>
+                      <button
+                        className={`btn btn-sm ${isConnected ? 'btn-sage' : 'btn-primary'}`}
+                        style={{ flex: 1 }}
+                        onClick={() => toggleConnectPeer(peer)}
+                      >
+                        {isConnected ? <><Check size={14} /> Connected</> : <><UserPlus size={14} /> Connect</>}
+                      </button>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setTab('groups')}
+                        title="Open group chat"
+                      >
+                        <MessageCircle size={14} />
+                      </button>
                     </div>
                   </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
           )}
         </div>
       )}
 
-      {/* MATCH GROUPS & ONLINE CHAT */}
+      {/* ============================================
+          MATCH GROUPS & CHAT (preserves full backend API)
+          ============================================ */}
       {tab === 'groups' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div key="groups" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div>
             <span className="eyebrow">Cross-college cohorts</span>
-            <h1 style={{ fontSize: 32, marginTop: 4 }}>My Match Groups</h1>
+            <h1 style={{ fontSize: 34, marginTop: 4 }}>My Match Circles</h1>
             <p className="muted">Chat with your cohort, vote in the meetup poll, and keep the table safe.</p>
           </div>
 
           {groups.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: 48 }}>
-              <Users size={34} color="var(--slate-light)" style={{ marginBottom: 10 }} />
-              <h3 style={{ fontSize: 22 }}>No active match group yet</h3>
+              <Users size={34} color="var(--text-muted)" style={{ marginBottom: 10 }} />
+              <h3 style={{ fontSize: 22 }}>No active match circle yet</h3>
               <p className="muted" style={{ maxWidth: 420, margin: '8px auto 0' }}>
                 {isVerified
                   ? 'You are verified and ready! Admins run fresh cross-college cafe cohorts every week.'
@@ -445,7 +881,6 @@ export default function StudentDashboard() {
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 310px) 1fr', gap: 18, alignItems: 'start' }} className="groups-grid">
-              {/* Group selector rail */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {groups.map((g) => {
                   const active = g.id === selectedGroupId;
@@ -458,15 +893,15 @@ export default function StudentDashboard() {
                         textAlign: 'left',
                         cursor: 'pointer',
                         padding: 16,
-                        borderColor: active ? 'var(--espresso)' : 'var(--border)',
-                        background: active ? 'var(--bg-latte)' : 'var(--bg-surface)',
+                        borderColor: active ? 'var(--text-primary)' : 'var(--border-color)',
+                        background: active ? 'var(--apricot-soft)' : 'var(--bg-card)',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                        <span className="mono" style={{ fontSize: 11, color: 'var(--terracotta)', fontWeight: 600 }}>{g.cohort_code}</span>
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--coral-deep)', fontWeight: 600 }}>{g.cohort_code}</span>
                         <span className="badge badge-sage" style={{ fontSize: 11 }}>{g.compatibility_score}%</span>
                       </div>
-                      <div style={{ fontWeight: 700, fontSize: 15.5, color: 'var(--espresso)', marginTop: 6 }}>{g.name}</div>
+                      <div style={{ fontWeight: 700, fontSize: 15.5, color: 'var(--text-primary)', marginTop: 6 }}>{g.name}</div>
                       <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>{g.meetup_slot}</div>
                       <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
                         {g.member_count} students · {g.colleges.length} colleges
@@ -476,7 +911,6 @@ export default function StudentDashboard() {
                 })}
               </div>
 
-              {/* Active Group Detail + Chat */}
               {selectedGroup && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
                   <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -489,10 +923,10 @@ export default function StudentDashboard() {
                         <h2 style={{ fontSize: 26, marginTop: 8 }}>{selectedGroup.name}</h2>
                         <div className="muted" style={{ fontSize: 13.5, display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 4 }}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                            <MapPin size={14} color="var(--terracotta)" /> {selectedGroup.cafe_suggestion}
+                            <MapPin size={14} color="var(--coral-deep)" /> {selectedGroup.cafe_suggestion}
                           </span>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                            <Calendar size={14} color="var(--sage)" /> {selectedGroup.meetup_slot}
+                            <Calendar size={14} color="var(--cyan-deep)" /> {selectedGroup.meetup_slot}
                           </span>
                         </div>
                       </div>
@@ -501,14 +935,13 @@ export default function StudentDashboard() {
                       </button>
                     </div>
 
-                    <div className="card-soft" style={{ fontSize: 13.5, color: 'var(--cocoa)' }}>
+                    <div className="card-coral" style={{ fontSize: 13.5, padding: 14 }}>
                       <span className="eyebrow" style={{ fontSize: 10, display: 'block', marginBottom: 3 }}>Why you matched</span>
                       {selectedGroup.match_reason}
                     </div>
 
-                    {/* Attendance Poll */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--cocoa)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.09em' }}>
                         Meetup Poll
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -531,9 +964,8 @@ export default function StudentDashboard() {
                       </div>
                     </div>
 
-                    {/* Members with Report / Block */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--cocoa)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.09em' }}>
                         Around the Table
                       </div>
                       <div className="grid-2" style={{ gap: 10 }}>
@@ -557,6 +989,22 @@ export default function StudentDashboard() {
                                 <button
                                   className="btn btn-ghost btn-sm"
                                   style={{ padding: '4px 6px' }}
+                                  title="Reveal Campus Match"
+                                  onClick={() =>
+                                    setMatchRevealPeer({
+                                      ...m,
+                                      group: selectedGroup,
+                                      group_id: selectedGroup.id,
+                                      group_name: selectedGroup.name,
+                                      compatibility_score: selectedGroup.compatibility_score,
+                                    })
+                                  }
+                                >
+                                  <Sparkles size={14} color="var(--coral-deep)" />
+                                </button>
+                                <button
+                                  className="btn btn-ghost btn-sm"
+                                  style={{ padding: '4px 6px' }}
                                   title="Report member"
                                   onClick={() => setReportModal({ open: true, member: m, action_type: 'report' })}
                                 >
@@ -568,7 +1016,7 @@ export default function StudentDashboard() {
                                   title="Block member"
                                   onClick={() => setReportModal({ open: true, member: m, action_type: 'block' })}
                                 >
-                                  <Ban size={14} color="var(--slate)" />
+                                  <Ban size={14} color="var(--text-muted)" />
                                 </button>
                               </div>
                             )}
@@ -578,13 +1026,13 @@ export default function StudentDashboard() {
                     </div>
                   </div>
 
-                  {/* Online Group Chat */}
+                  {/* Group Chat */}
                   <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <MessageCircle size={18} color="var(--terracotta)" />
+                        <MessageCircle size={18} color="var(--coral-deep)" />
                         <h3 style={{ fontSize: 19 }}>Group Chat</h3>
-                        <span className="mono muted" style={{ fontSize: 11 }}>
+                        <span className="mono muted" style={{ fontSize: 10.5 }}>
                           {isSupabaseConfigured ? 'LIVE REALTIME' : 'AUTO-SYNC 4S'}
                         </span>
                       </div>
@@ -597,7 +1045,7 @@ export default function StudentDashboard() {
                           handleSendMessage(null, `Icebreaker: ${pick}`, 'icebreaker');
                         }}
                       >
-                        <Sparkles size={14} color="var(--terracotta)" /> Drop icebreaker
+                        <Sparkles size={14} color="var(--coral-deep)" /> Drop icebreaker
                       </button>
                     </div>
 
@@ -616,10 +1064,10 @@ export default function StudentDashboard() {
                           return (
                             <div key={msg.id} className={`chat-bubble ${cls}`}>
                               {msg.message_type === 'text' && !isMine && (
-                                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--terracotta)', marginBottom: 2 }}>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--coral-deep)', marginBottom: 2 }}>
                                   {msg.sender_name}{' '}
                                   {msg.sender_college && (
-                                    <span style={{ fontWeight: 400, color: 'var(--slate-light)' }}>
+                                    <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>
                                       · {msg.sender_college.split(' ')[0]}
                                     </span>
                                   )}
@@ -663,41 +1111,70 @@ export default function StudentDashboard() {
         </div>
       )}
 
-      {/* CAFE EVENTS FEED */}
+      {/* ============================================
+          EVENTS
+          ============================================ */}
       {tab === 'events' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div>
-            <span className="eyebrow">Hosted cafe meetups</span>
-            <h1 style={{ fontSize: 32, marginTop: 4 }}>Events &amp; Slots</h1>
-            <p className="muted">Small-batch tables curated by OffCampus Event Managers across Pune.</p>
+        <div key="events" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <span className="eyebrow" style={{ color: 'var(--cyan-deep)' }}>Hosted gatherings</span>
+              <h1 style={{ fontSize: 34, marginTop: 4 }}>Events &amp; Cafe Slots</h1>
+              <p className="muted">Small-batch tables curated by Campus Connect Event Managers.</p>
+            </div>
+            <div style={{ position: 'relative', minWidth: 230 }}>
+              <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12, top: 12 }} />
+              <input
+                className="input"
+                style={{ paddingLeft: 36 }}
+                placeholder="Search event or cafe…"
+                value={eventSearch}
+                onChange={(e) => setEventSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="seg-tabs">
+            {[
+              { key: 'all', label: 'All vibes' },
+              { key: 'quiet_corner', label: 'Quiet corner' },
+              { key: 'lively_cafe', label: 'Lively cafe' },
+            ].map((v) => (
+              <button key={v.key} className={`seg-tab ${eventVibeFilter === v.key ? 'active' : ''}`} onClick={() => setEventVibeFilter(v.key)}>
+                {v.label}
+              </button>
+            ))}
           </div>
 
           <div className="grid-2">
-            {events.map((ev) => {
+            {filteredEvents.map((ev, idx) => {
               const rsvped = ev.my_rsvp === 'confirmed' || ev.my_rsvp === 'waitlisted';
               return (
-                <div key={ev.id} className="card card-hover" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="badge badge-terracotta">₹{ev.budget_band} · {labelFor(CAFE_VIBE_OPTIONS, ev.vibe_tag)}</span>
-                    {rsvped ? <StatusBadge status={ev.my_rsvp} /> : <span className="muted" style={{ fontSize: 12.5 }}>{ev.rsvp_count}/{ev.capacity} seats</span>}
+                <div key={ev.id} className="photo-card">
+                  <div className="photo-frame" style={{ height: 180 }}>
+                    <img src={EVENT_BANNERS[idx % EVENT_BANNERS.length]} alt={ev.title} />
+                    <div className="photo-overlay-top">
+                      <span className="badge badge-glass">₹{ev.budget_band} · {labelFor(CAFE_VIBE_OPTIONS, ev.vibe_tag)}</span>
+                      {rsvped ? <StatusBadge status={ev.my_rsvp} /> : <span className="badge badge-espresso">{ev.rsvp_count}/{ev.capacity} seats</span>}
+                    </div>
                   </div>
-                  <h3 style={{ fontSize: 22 }}>{ev.title}</h3>
-                  <p className="muted" style={{ fontSize: 14, flex: 1 }}>{ev.description}</p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13.5, color: 'var(--cocoa)' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <MapPin size={14} color="var(--terracotta)" /> {ev.cafe_name}{ev.cafe_address ? ` · ${ev.cafe_address}` : ''}
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Calendar size={14} color="var(--sage)" /> {formatEventDate(ev.event_date)} ({ev.duration_minutes} mins)
-                    </span>
-                  </div>
-                  {rsvped && ev.my_checkin_code && (
-                    <QrPass code={ev.my_checkin_code} size={86} />
-                  )}
-                  <div style={{ paddingTop: 6 }}>
+                  <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
+                    <h3 style={{ fontSize: 22 }}>{ev.title}</h3>
+                    <p className="muted" style={{ fontSize: 14, flex: 1 }}>{ev.description}</p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13.5, color: 'var(--text-primary)' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <MapPin size={14} color="var(--coral-deep)" /> {ev.cafe_name}{ev.cafe_address ? ` · ${ev.cafe_address}` : ''}
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Calendar size={14} color="var(--cyan-deep)" /> {formatEventDate(ev.event_date)} ({ev.duration_minutes} mins)
+                      </span>
+                    </div>
+                    {rsvped && ev.my_checkin_code && (
+                      <QrPass code={ev.my_checkin_code} size={84} />
+                    )}
                     <button
                       className={`btn ${rsvped ? 'btn-secondary' : 'btn-primary'}`}
-                      style={{ width: '100%' }}
+                      style={{ width: '100%', marginTop: 4 }}
                       disabled={busy || ev.status !== 'open'}
                       onClick={() => handleRsvp(ev)}
                     >
@@ -717,22 +1194,33 @@ export default function StudentDashboard() {
         </div>
       )}
 
-      {/* PROFILE & ID VERIFICATION */}
+      {/* ============================================
+          PROFILE & ID VERIFICATION
+          ============================================ */}
       {tab === 'profile' && profileForm && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div>
-            <span className="eyebrow">Identity &amp; safety</span>
-            <h1 style={{ fontSize: 32, marginTop: 4 }}>Profile &amp; ID Verification</h1>
-            <p className="muted">You can always update your vibe and preferences—even while verification is pending.</p>
+        <div key="profile" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div className="card-latte" style={{ borderRadius: 26, display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+            <Avatar name={user?.display_name || user?.full_name} size={70} />
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <h1 style={{ fontSize: 30 }}>{user?.display_name || user?.full_name}</h1>
+              <div className="muted" style={{ fontSize: 14, marginTop: 2 }}>
+                {user?.college_name || 'Set your college'} · {user?.branch_degree || 'Student'}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                <StatusBadge status={user?.verification_status || 'unverified'} />
+                <span className="badge badge-cyan">{joinedCommunities.length} communities</span>
+                <span className="badge badge-pink">{connectedIds.length} connections</span>
+              </div>
+            </div>
           </div>
 
-          <div className="card-latte" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="card-olive" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <ShieldCheck size={22} color={isVerified ? 'var(--sage)' : 'var(--ochre)'} />
+                <ShieldCheck size={22} color="var(--olive-deep)" />
                 <div>
                   <h3 style={{ fontSize: 20 }}>College ID Verification</h3>
-                  <div className="muted" style={{ fontSize: 13 }}>Private Supabase bucket: <code className="mono">college-ids</code></div>
+                  <div className="muted" style={{ fontSize: 13 }}>Private vault: <code className="mono">college-ids</code></div>
                 </div>
               </div>
               <StatusBadge status={user?.verification_status || 'unverified'} />
@@ -754,9 +1242,9 @@ export default function StudentDashboard() {
                 />
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minWidth: 220 }}>
-                <p style={{ fontSize: 14, color: 'var(--cocoa)' }}>
+                <p style={{ fontSize: 14, color: 'var(--text-primary)' }}>
                   {isVerified
-                    ? 'Your student identity is confirmed. Full access to cohort matching, group chats, and cafe RSVPs is active.'
+                    ? 'Your student identity is confirmed. Full access to circles, group chats, and event RSVPs is active.'
                     : 'Upload a clear photo or PDF of your valid college ID card. Admins inspect it via short-lived signed URLs.'}
                 </p>
                 {!isVerified && (
@@ -869,6 +1357,97 @@ export default function StudentDashboard() {
         </div>
       )}
 
+      {/* Community Detail Modal */}
+      <Modal
+        open={Boolean(activeCommunity)}
+        onClose={() => setActiveCommunity(null)}
+        title={activeCommunity?.name || ''}
+        subtitle={activeCommunity ? `${activeCommunity.category} · ${activeCommunity.cadence}` : ''}
+      >
+        {activeCommunity && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ borderRadius: 16, overflow: 'hidden', height: 180 }}>
+              <img src={activeCommunity.image} alt={activeCommunity.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            </div>
+            <p className="muted" style={{ fontSize: 14.5 }}>{activeCommunity.description}</p>
+            <div className="chip-group">
+              {activeCommunity.tags.map((t) => <span key={t} className="badge badge-cyan">{t}</span>)}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="eyebrow">Recent Discussions</div>
+              {activeCommunity.discussions.map((d, i) => (
+                <div key={i} className="card-soft" style={{ padding: 14 }}>
+                  <div style={{ fontSize: 14 }}>&ldquo;{d.text}&rdquo;</div>
+                  <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{d.author} · {d.college} · {d.time}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button className="btn btn-secondary" onClick={() => setActiveCommunity(null)}>Close</button>
+              <button
+                className={`btn ${joinedCommunities.includes(activeCommunity.id) ? 'btn-sage' : 'btn-primary'}`}
+                onClick={() => toggleJoinCommunity(activeCommunity)}
+              >
+                {joinedCommunities.includes(activeCommunity.id) ? 'Leave circle' : 'Join circle'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Campus Detail Modal */}
+      <Modal
+        open={Boolean(activeCampus)}
+        onClose={() => setActiveCampus(null)}
+        title={activeCampus?.name || ''}
+        subtitle={activeCampus ? `${activeCampus.area} · ${activeCampus.vibe}` : ''}
+      >
+        {activeCampus && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ borderRadius: 16, overflow: 'hidden', height: 190 }}>
+              <img src={activeCampus.image} alt={activeCampus.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            </div>
+            <p className="muted" style={{ fontSize: 14.5 }}>{activeCampus.spotlight}</p>
+            <div>
+              <div className="eyebrow" style={{ marginBottom: 8 }}>Active Student Clubs</div>
+              <div className="chip-group">
+                {activeCampus.clubs.map((cl) => <span key={cl} className="badge badge-olive">{cl}</span>)}
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button className="btn btn-secondary" onClick={() => setActiveCampus(null)}>Close</button>
+              <button className="btn btn-primary" onClick={() => { setActiveCampus(null); setTab('people'); }}>
+                Discover students
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Spotify-Inspired Campus Match Reveal */}
+      <CampusMatchModal
+        open={Boolean(matchRevealPeer)}
+        onClose={() => setMatchRevealPeer(null)}
+        currentUser={user}
+        peer={matchRevealPeer}
+        group={matchRevealPeer?.group || selectedGroup}
+        isConnected={Boolean(matchRevealPeer && connectedIds.includes(matchRevealPeer.user_id))}
+        onConnect={toggleConnectPeer}
+        onOpenChat={() => {
+          if (matchRevealPeer?.group_id) setSelectedGroupId(matchRevealPeer.group_id);
+          setTab('groups');
+        }}
+        onNextMatch={
+          discoveredPeers.length > 1
+            ? () => {
+                const idx = discoveredPeers.findIndex((p) => p.user_id === matchRevealPeer?.user_id);
+                const nextPeer = discoveredPeers[(idx + 1) % discoveredPeers.length];
+                setMatchRevealPeer(nextPeer);
+              }
+            : null
+        }
+      />
+
       {/* Report / Block Modal */}
       <Modal
         open={reportModal.open}
@@ -877,7 +1456,7 @@ export default function StudentDashboard() {
         subtitle={
           reportModal.action_type === 'block'
             ? 'You will not be matched with this student in future cohorts, and our safety team will be notified.'
-            : 'Reports are private and reviewed promptly by OffCampus admins.'
+            : 'Reports are private and reviewed promptly by Campus Connect admins.'
         }
       >
         <form onSubmit={submitReport} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
