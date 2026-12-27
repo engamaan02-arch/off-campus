@@ -770,6 +770,14 @@ class OffCampusStore:
             "onboarding_completed", "bio",
         }
         clean = {k: v for k, v in updates.items() if k in allowed}
+        if isinstance(clean.get("bio"), str):
+            clean["bio"] = clean["bio"].strip()[:500]
+        if isinstance(clean.get("full_name"), str):
+            clean["full_name"] = clean["full_name"].strip()[:120]
+        if isinstance(clean.get("display_name"), str):
+            clean["display_name"] = clean["display_name"].strip()[:80]
+        if isinstance(clean.get("college_name"), str):
+            clean["college_name"] = clean["college_name"].strip()[:160]
         if not clean:
             return self.get_profile(user_id)
         if self.use_supabase:
@@ -1038,6 +1046,14 @@ class OffCampusStore:
             "event_date", "duration_minutes", "capacity", "budget_band", "vibe_tag", "status",
         }
         clean = {k: v for k, v in updates.items() if k in allowed}
+        if isinstance(clean.get("bio"), str):
+            clean["bio"] = clean["bio"].strip()[:500]
+        if isinstance(clean.get("full_name"), str):
+            clean["full_name"] = clean["full_name"].strip()[:120]
+        if isinstance(clean.get("display_name"), str):
+            clean["display_name"] = clean["display_name"].strip()[:80]
+        if isinstance(clean.get("college_name"), str):
+            clean["college_name"] = clean["college_name"].strip()[:160]
         if not clean:
             return None
         clean["updated_at"] = utcnow_iso()

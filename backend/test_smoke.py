@@ -123,19 +123,72 @@ def run_smoke_tests() -> None:
         assert r.status_code == 201
         assert r.get_json()["created_count"] >= 1
 
-        # 10. Last remaining active admin cannot be demoted
+        # 10. Admin cannot self-demote (400) and DB layer blocks last-admin demotion (409 guard)
         admin_id = client.get("/api/me", headers=admin_headers).get_json()["user"]["id"]
         r = client.patch(f"/api/admin/team/{admin_id}/role", headers=admin_headers, json={"role": "student"})
-        assert r.status_code == 409
+        assert r.status_code == 400
+        _, guard_err = app_mod.store.update_team_member_role(
+            admin_id, {"id": "other-admin", "email": "other@offcampus.cafe"}, new_role="student"
+        )
+        assert guard_err and "last remaining" in guard_err.lower()
 
-        # 11. Group chat + poll work on active group
+        # 11. Group chat + poll work on active group + length limit enforced
         groups = client.get("/api/groups", headers=admin_headers).get_json()["groups"]
         assert len(groups) >= 1
         gid = groups[0]["id"]
+        r = client.post(f"/api/groups/{gid}/messages", headers=admin_headers, json={"body": "x" * 1501})
+        assert r.status_code == 400
         r = client.post(f"/api/groups/{gid}/messages", headers=admin_headers, json={"body": "Hello table!"})
         assert r.status_code == 201
 
-    print("ALL 11 SMOKE TESTS PASSED")
+        # 12. Security headers & clean JSON 404
+        r404 = client.get("/api/does-not-exist")
+        assert r404.status_code == 404
+        assert r404.is_json
+        assert r404.headers.get("X-Frame-Options") == "DENY"
+        assert r404.headers.get("X-Content-Type-Options") == "nosniff"
+        assert "default-src 'none'" in (r404.headers.get("Content-Security-Policy") or "")
+
+        # 13. Fake PNG / extension mismatch rejected by magic-byte sniffing
+        r_fake = client.post(
+            "/api/verifications/upload",
+            headers=student_headers,
+            data={"file": (io.BytesIO(b"<script>alert(1)</script>"), "fake.png"), "college_name": "COEP"},
+            content_type="multipart/form-data",
+        )
+        assert r_fake.status_code == 400
+        r_mismatch = client.post(
+            "/api/verifications/upload",
+            headers=student_headers,
+            data={"file": (io.BytesIO(b"%PDF-1.4 fake"), "fake.png"), "college_name": "COEP"},
+            content_type="multipart/form-data",
+        )
+        assert r_mismatch.status_code == 400
+
+        # 14. Admin self-suspend/demote blocked even before last-admin check
+        r_self = client.patch(f"/api/admin/team/{admin_id}/role", headers=admin_headers, json={"account_status": "suspended"})
+        assert r_self.status_code == 400
+
+        # 15. Optional ADMIN_EMAIL_ALLOWLIST locks out non-allowlisted admins
+        old_allow = app_mod.ADMIN_EMAIL_ALLOWLIST
+        try:
+            app_mod.ADMIN_EMAIL_ALLOWLIST = {"owner@offcampus.cafe"}
+            r_deny = client.get("/api/admin/overview", headers=admin_headers)
+            assert r_deny.status_code == 403
+        finally:
+            app_mod.ADMIN_EMAIL_ALLOWLIST = old_allow
+
+        # 16. Production mode hard-locks demo & local auth routes
+        old_prod = app_mod.IS_PRODUCTION
+        try:
+            app_mod.IS_PRODUCTION = True
+            assert client.post("/api/auth/demo", json={"role": "admin"}).status_code == 403
+            assert client.post("/api/auth/login", json={"email": "a@b.com", "password": "password123"}).status_code == 403
+            assert client.post("/api/auth/signup", json={"email": "a@b.com", "password": "password123"}).status_code == 403
+        finally:
+            app_mod.IS_PRODUCTION = old_prod
+
+    print("ALL 16 SECURITY & SMOKE TESTS PASSED")
 
 
 if __name__ == "__main__":

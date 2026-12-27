@@ -362,7 +362,7 @@ alter table public.cafe_applications enable row level security;
 alter table public.admin_invites enable row level security;
 alter table public.audit_logs enable row level security;
 
--- Helper function to check role without recursive RLS reads
+-- Helper function to check active role without recursive RLS reads
 create or replace function public.current_user_role()
 returns text
 language sql
@@ -370,7 +370,9 @@ security definer
 stable
 set search_path = public
 as $$
-  select role from public.profiles where id = auth.uid();
+  select case when account_status = 'active' then role else null end
+    from public.profiles
+   where id = auth.uid();
 $$;
 
 -- Profiles: users read/update own profile (role & verification_status locked via backend/admin)
@@ -397,7 +399,9 @@ set search_path = public
 as $$
 begin
   if current_setting('role', true) in ('authenticated', 'anon') then
-    if new.role is distinct from old.role
+    if new.id is distinct from old.id
+       or new.created_at is distinct from old.created_at
+       or new.role is distinct from old.role
        or new.account_status is distinct from old.account_status
        or new.verification_status is distinct from old.verification_status
        or new.verification_rejection_reason is distinct from old.verification_rejection_reason
@@ -427,16 +431,24 @@ create policy "id_verifications_select" on public.id_verifications
 
 drop policy if exists "id_verifications_insert_own" on public.id_verifications;
 create policy "id_verifications_insert_own" on public.id_verifications
-  for insert with check (user_id = auth.uid());
+  for insert with check (
+    user_id = auth.uid()
+    and status = 'pending'
+    and reviewed_by is null
+    and reviewed_at is null
+    and rejection_reason is null
+  );
 
--- Events: publicly readable; writable by event_manager/admin
+-- Events: publicly readable; writable by active event_manager/admin
 drop policy if exists "events_select_all" on public.events;
 create policy "events_select_all" on public.events
   for select using (true);
 
 drop policy if exists "events_manage_staff" on public.events;
 create policy "events_manage_staff" on public.events
-  for all using (public.current_user_role() in ('event_manager', 'admin'));
+  for all
+  using (public.current_user_role() in ('event_manager', 'admin'))
+  with check (public.current_user_role() in ('event_manager', 'admin'));
 
 -- Registrations: own rows or staff
 drop policy if exists "registrations_select" on public.registrations;
@@ -479,6 +491,8 @@ drop policy if exists "group_messages_insert" on public.group_messages;
 create policy "group_messages_insert" on public.group_messages
   for insert with check (
     sender_id = auth.uid()
+    and message_type in ('text', 'icebreaker')
+    and char_length(body) between 1 and 1500
     and exists (
       select 1 from public.match_group_members m
       where m.group_id = group_messages.group_id and m.user_id = auth.uid() and m.left_at is null
@@ -492,12 +506,20 @@ create policy "reports_select" on public.moderation_reports
 
 drop policy if exists "reports_insert_own" on public.moderation_reports;
 create policy "reports_insert_own" on public.moderation_reports
-  for insert with check (reporter_id = auth.uid());
+  for insert with check (
+    reporter_id = auth.uid()
+    and status = 'open'
+    and resolved_by is null
+    and resolved_at is null
+    and admin_notes is null
+  );
 
 -- Blocks: own rows or admin
 drop policy if exists "blocks_manage_own" on public.user_blocks;
 create policy "blocks_manage_own" on public.user_blocks
-  for all using (blocker_id = auth.uid() or public.current_user_role() = 'admin');
+  for all
+  using (blocker_id = auth.uid() or public.current_user_role() = 'admin')
+  with check (blocker_id = auth.uid() or public.current_user_role() = 'admin');
 
 -- Cafe applications: applicant sees own row, admin manages all
 drop policy if exists "cafe_applications_select" on public.cafe_applications;
@@ -516,12 +538,16 @@ create policy "cafe_applications_insert" on public.cafe_applications
 
 drop policy if exists "cafe_applications_admin_manage" on public.cafe_applications;
 create policy "cafe_applications_admin_manage" on public.cafe_applications
-  for update using (public.current_user_role() = 'admin');
+  for update
+  using (public.current_user_role() = 'admin')
+  with check (public.current_user_role() = 'admin');
 
 -- Admin invites & audit logs: strictly admin only
 drop policy if exists "admin_invites_admin_only" on public.admin_invites;
 create policy "admin_invites_admin_only" on public.admin_invites
-  for all using (public.current_user_role() = 'admin');
+  for all
+  using (public.current_user_role() = 'admin')
+  with check (public.current_user_role() = 'admin');
 
 drop policy if exists "audit_logs_admin_read" on public.audit_logs;
 create policy "audit_logs_admin_read" on public.audit_logs
@@ -531,6 +557,14 @@ drop policy if exists "audit_logs_admin_insert" on public.audit_logs;
 create policy "audit_logs_admin_insert" on public.audit_logs
   for insert with check (public.current_user_role() = 'admin');
 
+-- Least-privilege SQL grants (defense in depth alongside RLS)
+grant usage on schema public to anon, authenticated, service_role;
+revoke all privileges on all tables in schema public from anon;
+revoke all privileges on all sequences in schema public from anon;
+grant select on public.events to anon;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+
 -- Optional: Enable Realtime on group_messages for live chat
 -- alter publication supabase_realtime add table public.group_messages;
 
@@ -538,10 +572,20 @@ create policy "audit_logs_admin_insert" on public.audit_logs
 -- STORAGE BUCKET POLICIES FOR PRIVATE `college-ids` BUCKET
 -- First create bucket `college-ids` with Public = OFF in Supabase Dashboard.
 -- Users can upload only inside their own `<auth.uid()>/...` prefix.
--- Admins review via backend-generated short-lived Signed URLs.
+-- Admins review via backend-generated short-lived Signed URLs (15 min TTL).
 -- ============================================================================
--- insert into storage.buckets (id, name, public) values ('college-ids', 'college-ids', false)
--- on conflict (id) do nothing;
+-- insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+-- values (
+--   'college-ids',
+--   'college-ids',
+--   false,
+--   8388608,
+--   array['image/png', 'image/jpeg', 'image/webp', 'application/pdf']
+-- )
+-- on conflict (id) do update
+--   set public = false,
+--       file_size_limit = 8388608,
+--       allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
 --
 -- create policy "students_upload_own_id" on storage.objects
 --   for insert to authenticated

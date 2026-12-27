@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import mimetypes
 import os
 import threading
@@ -14,20 +15,51 @@ from typing import Callable
 from dotenv import load_dotenv
 from flask import Flask, Response, g, jsonify, request, send_file
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 
 load_dotenv()
 
 from db import LOCAL_UPLOAD_DIR, OffCampusStore, verify_local_file_token  # noqa: E402
 from matching import run_cohort_matching  # noqa: E402
 
+logger = logging.getLogger("offcampus.security")
+
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # 8 MB ID upload limit
 
+store = OffCampusStore()
+
+# Hard-lock production mode: never allow demo bypass when Supabase/Render/production env is set
+IS_PRODUCTION = bool(
+    store.use_supabase
+    or os.getenv("RENDER")
+    or os.getenv("FLASK_ENV", "").lower() == "production"
+    or os.getenv("ENVIRONMENT", "").lower() == "production"
+)
+DEMO_MODE = (not IS_PRODUCTION) and (os.getenv("DEMO_MODE", "true").lower() == "true")
+
+# Optional extra lock: comma-separated emails permitted to use /api/admin/*
+ADMIN_EMAIL_ALLOWLIST = {
+    e.strip().lower()
+    for e in os.getenv("ADMIN_EMAIL_ALLOWLIST", "").split(",")
+    if e.strip()
+}
+
+# Strict CORS allowlist (never allow wildcard "*" with credentials)
 raw_origins = os.getenv(
     "FRONTEND_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173",
+    "" if IS_PRODUCTION else "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173",
 )
-allowed_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+allowed_origins: list[str] = []
+for origin in raw_origins.split(","):
+    cleaned = origin.strip().rstrip("/")
+    if not cleaned:
+        continue
+    if cleaned == "*":
+        logger.warning("Ignoring wildcard '*' in FRONTEND_ORIGINS; configure explicit origins.")
+        continue
+    allowed_origins.append(cleaned)
+
 CORS(
     app,
     resources={r"/api/*": {"origins": allowed_origins}},
@@ -36,12 +68,10 @@ CORS(
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 )
 
-store = OffCampusStore()
-DEMO_MODE = os.getenv("DEMO_MODE", "true" if not store.use_supabase else "false").lower() == "true"
-
-# Lightweight per-IP sliding-window rate limiter for public auth/form routes
+# Lightweight per-IP sliding-window rate limiter for public auth/form/admin routes
 _RATE_LOCK = threading.Lock()
 _RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_MAX_RATE_KEYS = 10_000
 
 
 def _client_ip() -> str:
@@ -58,6 +88,8 @@ def rate_limit(max_requests: int, window_seconds: int, key_prefix: str) -> Calla
             now = time.monotonic()
             bucket_key = f"{key_prefix}:{_client_ip()}"
             with _RATE_LOCK:
+                if len(_RATE_BUCKETS) > _MAX_RATE_KEYS:
+                    _RATE_BUCKETS.clear()
                 dq = _RATE_BUCKETS[bucket_key]
                 cutoff = now - window_seconds
                 while dq and dq[0] < cutoff:
@@ -72,12 +104,52 @@ def rate_limit(max_requests: int, window_seconds: int, key_prefix: str) -> Calla
     return decorator
 
 
+def _sniff_id_file_type(file_bytes: bytes) -> tuple[str, str] | None:
+    """Validate uploaded college ID bytes (not just filename/MIME header)."""
+    if file_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png", "image/png"
+    if file_bytes.startswith(b"\xff\xd8\xff"):
+        return ".jpg", "image/jpeg"
+    if len(file_bytes) >= 12 and file_bytes[:4] == b"RIFF" and file_bytes[8:12] == b"WEBP":
+        return ".webp", "image/webp"
+    if file_bytes.startswith(b"%PDF-"):
+        return ".pdf", "application/pdf"
+    return None
+
+
 @app.after_request
 def add_security_headers(response: Response) -> Response:
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if IS_PRODUCTION:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if response.mimetype == "application/json":
+        response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        response.headers.setdefault("Cache-Control", "no-store")
     return response
+
+
+@app.errorhandler(HTTPException)
+def handle_http_exception(exc: HTTPException):
+    safe_messages = {
+        400: "Bad request.",
+        401: "Authentication required.",
+        403: "Access forbidden.",
+        404: "Resource not found.",
+        405: "Method not allowed.",
+        413: "Uploaded file is too large (max 8 MB).",
+        429: "Too many requests. Please wait a moment and try again.",
+    }
+    status = exc.code or 500
+    return jsonify({"error": safe_messages.get(status, "Request could not be completed.")}), status
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_exception(exc: Exception):
+    logger.exception("Unhandled error on %s %s: %s", request.method, request.path, exc.__class__.__name__)
+    return jsonify({"error": "An unexpected server error occurred. Please try again shortly."}), 500
 
 
 def _safe_int(value, default: int, min_val: int, max_val: int) -> int | None:
@@ -121,13 +193,32 @@ def _optional_user():
     return store.authenticate_token(token)
 
 
+def _is_admin_allowed(user: dict) -> bool:
+    if user.get("role") != "admin":
+        return False
+    if ADMIN_EMAIL_ALLOWLIST:
+        return (user.get("email") or "").strip().lower() in ADMIN_EMAIL_ALLOWLIST
+    return True
+
+
 def require_roles(*roles: str) -> Callable:
     def decorator(fn: Callable) -> Callable:
         @wraps(fn)
         @require_auth
         def wrapper(*args, **kwargs):
-            if g.user.get("role") not in roles:
+            role = g.user.get("role")
+            if role not in roles:
+                logger.warning(
+                    "Forbidden %s %s for user=%s role=%s ip=%s",
+                    request.method, request.path, g.user.get("id"), role, _client_ip(),
+                )
                 return jsonify({"error": "You do not have permission to access this resource."}), 403
+            if role == "admin" and "admin" in roles and not _is_admin_allowed(g.user):
+                logger.warning(
+                    "Admin allowlist denied %s %s for user=%s email=%s ip=%s",
+                    request.method, request.path, g.user.get("id"), g.user.get("email"), _client_ip(),
+                )
+                return jsonify({"error": "Admin access is restricted to allowlisted accounts."}), 403
             return fn(*args, **kwargs)
 
         return wrapper
@@ -182,15 +273,17 @@ def health():
 @app.post("/api/auth/signup")
 @rate_limit(10, 60, "signup")
 def auth_signup():
+    if IS_PRODUCTION or store.use_supabase:
+        return jsonify({"error": "Use Supabase Auth for account registration."}), 403
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip()
     password = data.get("password") or ""
-    full_name = (data.get("full_name") or "").strip()
-    display_name = (data.get("display_name") or "").strip()
-    if not email or "@" not in email:
+    full_name = (data.get("full_name") or "").strip()[:120]
+    display_name = (data.get("display_name") or "").strip()[:80]
+    if not email or "@" not in email or len(email) > 254:
         return jsonify({"error": "Please enter a valid email address."}), 400
-    if len(password) < 6:
-        return jsonify({"error": "Password must be at least 6 characters."}), 400
+    if len(password) < 8:
+        return jsonify({"error": "Password must be at least 8 characters."}), 400
     profile, token, err = store.local_signup(email, password, full_name, display_name)
     if err:
         return jsonify({"error": err}), 400
@@ -200,6 +293,8 @@ def auth_signup():
 @app.post("/api/auth/login")
 @rate_limit(15, 60, "login")
 def auth_login():
+    if IS_PRODUCTION or store.use_supabase:
+        return jsonify({"error": "Use Supabase Auth for sign in."}), 403
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip()
     password = data.get("password") or ""
@@ -212,8 +307,9 @@ def auth_login():
 
 
 @app.post("/api/auth/demo")
+@rate_limit(10, 60, "demo_login")
 def auth_demo():
-    if not (DEMO_MODE and not store.use_supabase):
+    if IS_PRODUCTION or not DEMO_MODE or store.use_supabase:
         return jsonify({"error": "Demo login is disabled in this environment."}), 403
     data = request.get_json(silent=True) or {}
     role = (data.get("role") or "student").strip()
@@ -251,6 +347,7 @@ def update_my_profile():
 
 @app.post("/api/verifications/upload")
 @require_auth
+@rate_limit(6, 300, "id_upload")
 def upload_college_id():
     if "file" not in request.files:
         return jsonify({"error": "Please attach your college ID image (PNG, JPG, WebP, or PDF)."}), 400
@@ -263,10 +360,17 @@ def upload_college_id():
     file_bytes = file.read()
     if not file_bytes:
         return jsonify({"error": "Uploaded file is empty."}), 400
-    mime_type = file.mimetype or mimetypes.guess_type(file.filename)[0] or "application/octet-stream"
-    college_name = (request.form.get("college_name") or g.user.get("college_name") or "").strip()
+    if len(file_bytes) > 8 * 1024 * 1024:
+        return jsonify({"error": "Uploaded file is too large (max 8 MB)."}), 413
+    sniffed = _sniff_id_file_type(file_bytes)
+    if not sniffed:
+        return jsonify({"error": "File content does not match a valid PNG, JPG, WebP, or PDF."}), 400
+    canonical_ext, canonical_mime = sniffed
+    if (ext in (".jpg", ".jpeg") and canonical_ext != ".jpg") or (ext not in (".jpg", ".jpeg") and ext != canonical_ext):
+        return jsonify({"error": "File extension does not match actual file content."}), 400
+    college_name = (request.form.get("college_name") or g.user.get("college_name") or "").strip()[:160]
 
-    rec = store.submit_id_verification(g.user["id"], college_name, file_bytes, ext, mime_type)
+    rec = store.submit_id_verification(g.user["id"], college_name, file_bytes, canonical_ext, canonical_mime)
     try:
         rec["signed_url"] = store.create_signed_id_url(rec["storage_path"], _base_url())
     except Exception:
@@ -402,8 +506,11 @@ def submit_cafe_application():
     contact_email = (data.get("contact_email") or (user or {}).get("email") or "").strip().lower()
     if not (cafe_name and area_address and contact_name and contact_email and "@" in contact_email):
         return jsonify({"error": "Cafe name, area/address, contact name, and valid contact email are required."}), 400
+    if len(cafe_name) > 160 or len(area_address) > 250 or len(contact_name) > 120 or len(contact_email) > 254:
+        return jsonify({"error": "One or more fields exceed the allowed length."}), 400
+    notes = (data.get("notes") or "").strip()[:1500]
     rec = store.create_cafe_application(
-        {**data, "cafe_name": cafe_name, "area_address": area_address, "contact_name": contact_name, "contact_email": contact_email},
+        {**data, "cafe_name": cafe_name, "area_address": area_address, "contact_name": contact_name, "contact_email": contact_email, "notes": notes},
         user=user,
     )
     return jsonify({"application": rec}), 201
@@ -439,6 +546,7 @@ def get_messages(group_id: str):
 
 @app.post("/api/groups/<group_id>/messages")
 @require_verified
+@rate_limit(30, 60, "chat_msg")
 def post_message(group_id: str):
     if g.user.get("role") != "admin" and not store.is_group_member(group_id, g.user["id"]):
         return jsonify({"error": "You are not a member of this group."}), 403
@@ -446,6 +554,8 @@ def post_message(group_id: str):
     body = (data.get("body") or "").strip()
     if not body:
         return jsonify({"error": "Message cannot be empty."}), 400
+    if len(body) > 1500:
+        return jsonify({"error": "Message must be 1,500 characters or fewer."}), 400
     msg_type = "icebreaker" if data.get("message_type") == "icebreaker" else "text"
     msg = store.post_group_message(group_id, g.user["id"], body, message_type=msg_type)
     return jsonify({"message": msg}), 201
@@ -474,13 +584,17 @@ def leave_match_group(group_id: str):
 
 @app.post("/api/reports")
 @require_auth
+@rate_limit(10, 300, "reports")
 def create_report_or_block():
     data = request.get_json(silent=True) or {}
     if not data.get("category") and data.get("action_type") == "block":
         data["category"] = "safety"
-    if not data.get("reason"):
+    reason = (data.get("reason") or "").strip()
+    if not reason:
         return jsonify({"error": "Please include a short reason for your report."}), 400
-    rec = store.create_report(g.user["id"], data)
+    if len(reason) > 1000:
+        return jsonify({"error": "Report reason must be 1,000 characters or fewer."}), 400
+    rec = store.create_report(g.user["id"], {**data, "reason": reason})
     return jsonify({"report": rec}), 201
 
 
@@ -525,6 +639,7 @@ def admin_review_cafe_application(app_id: str):
 
 @app.post("/api/admin/cafe-applications/provision")
 @require_roles("admin")
+@rate_limit(15, 300, "admin_provision")
 def admin_provision_cafe_partner():
     data = request.get_json(silent=True) or {}
     res, err = store.provision_cafe_partner(data, g.user)
@@ -541,6 +656,7 @@ def admin_get_team():
 
 @app.post("/api/admin/team/promote")
 @require_roles("admin")
+@rate_limit(15, 300, "admin_promote")
 def admin_promote_team():
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip()
@@ -554,11 +670,15 @@ def admin_promote_team():
 
 @app.patch("/api/admin/team/<user_id>/role")
 @require_roles("admin")
+@rate_limit(20, 300, "admin_role_change")
 def admin_update_team_role(user_id: str):
     data = request.get_json(silent=True) or {}
     new_role = data.get("role")
     new_status = data.get("account_status")
-    reason = (data.get("reason") or "").strip()
+    reason = (data.get("reason") or "").strip()[:500]
+    if str(user_id) == str(g.user["id"]):
+        if new_status == "suspended" or (new_role and new_role != "admin"):
+            return jsonify({"error": "You cannot suspend or demote your own admin account."}), 400
     updated, err = store.update_team_member_role(user_id, g.user, new_role=new_role, new_status=new_status, reason=reason)
     if err:
         status_code = 409 if "last remaining" in err.lower() else 404 if "not found" in err.lower() else 400
@@ -592,6 +712,7 @@ def admin_review_verification(verification_id: str):
 
 @app.post("/api/admin/matching/run")
 @require_roles("admin")
+@rate_limit(10, 300, "admin_matching")
 def admin_run_matching():
     data = request.get_json(silent=True) or {}
     city_area = (data.get("city_area") or "Pune").strip()
