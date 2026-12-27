@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="420" viewBox="0 0 680 420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFDF9"/>
+      <stop offset="100%" stop-color="#EDE3D4"/>
+    </linearGradient>
+  </defs>
+  <rect width="680" height="420" rx="22" fill="url(#bg)" stroke="#3D2B22" stroke-width="3"/>
+  <rect x="0" y="0" width="680" height="86" rx="20" fill="#2B1E17"/>
+  <rect x="0" y="64" width="680" height="22" fill="#2B1E17"/>
+  <text x="36" y="42" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#F6F1E9">COEP Technological University</text>
+  <text x="36" y="68" font-family="sans-serif" font-size="12" letter-spacing="2" fill="#D4C2AF">STUDENT IDENTITY CARD · ACADEMIC YEAR 2026-27</text>
+  <rect x="38" y="122" width="150" height="186" rx="14" fill="#DFD2C0" stroke="#B85D3B" stroke-width="2"/>
+  <circle cx="113" cy="188" r="34" fill="#6B5546"/>
+  <path d="M62 288 C62 246 164 246 164 288" fill="#6B5546"/>
+  <text x="220" y="156" font-family="sans-serif" font-size="12" letter-spacing="1.8" fill="#6B6057">STUDENT NAME</text>
+  <text x="220" y="190" font-family="Georgia, serif" font-size="30" font-weight="700" fill="#1F1A17">Ananya Kulkarni</text>
+  <text x="220" y="236" font-family="sans-serif" font-size="12" letter-spacing="1.8" fill="#6B6057">PROGRAM &amp; BRANCH</text>
+  <text x="220" y="264" font-family="sans-serif" font-size="20" font-weight="600" fill="#2B1E17">B.Tech Computer Engineering</text>
+  <text x="220" y="308" font-family="sans-serif" font-size="12" letter-spacing="1.8" fill="#6B6057">CLASS OF</text>
+  <text x="220" y="334" font-family="sans-serif" font-size="20" font-weight="600" fill="#2B1E17">2027</text>
+  <text x="410" y="308" font-family="sans-serif" font-size="12" letter-spacing="1.8" fill="#6B6057">ROLL / ID NUMBER</text>
+  <text x="410" y="334" font-family="monospace" font-size="20" font-weight="700" fill="#B85D3B">COEP-23-CS084</text>
+  <rect x="38" y="352" width="604" height="2" fill="#D5C7B6"/>
+  <text x="38" y="384" font-family="sans-serif" font-size="12" fill="#6B6057">Sample Verification Preview · Private Storage Object</text>
+  <text x="534" y="384" font-family="monospace" font-size="12" fill="#4F6F52">VERIFIED FORMAT</text>
+</svg>

@@ -1,41 +1,10 @@
-# Environment & Secrets
+.DS_Store
 .env
 .env.*
-!.env.example
-*.pem
-*.key
-
-# Python / Backend
-backend/.venv/
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.pytest_cache/
-
-# Local demo database & uploaded college IDs (NEVER commit)
-backend/offcampus_local.db
-backend/offcampus_local.db-*
-backend/local_uploads/
 *.sqlite
-*.sqlite3
-
-# Node / Frontend
+*.db
+__pycache__/
+*.pyc
+backend/.venv/
 frontend/node_modules/
-node_modules/
 frontend/dist/
-dist/
-.vite/
-npm-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# OS & Editors
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-*.swp
-*.swo
