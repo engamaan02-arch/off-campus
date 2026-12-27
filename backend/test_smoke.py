@@ -141,13 +141,17 @@ def run_smoke_tests() -> None:
         r = client.post(f"/api/groups/{gid}/messages", headers=admin_headers, json={"body": "Hello table!"})
         assert r.status_code == 201
 
-        # 12. Security headers & clean JSON 404
+        # 12. Security headers, missing-Origin ACAO stripped, valid Origin preserved & clean JSON 404
         r404 = client.get("/api/does-not-exist")
         assert r404.status_code == 404
         assert r404.is_json
         assert r404.headers.get("X-Frame-Options") == "DENY"
         assert r404.headers.get("X-Content-Type-Options") == "nosniff"
         assert "default-src 'none'" in (r404.headers.get("Content-Security-Policy") or "")
+        assert r404.headers.get("Access-Control-Allow-Origin") is None
+        assert r404.headers.get("Access-Control-Allow-Credentials") is None
+        r_cors = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
+        assert r_cors.headers.get("Access-Control-Allow-Origin") == "http://localhost:5173"
 
         # 13. Fake PNG / extension mismatch rejected by magic-byte sniffing
         r_fake = client.post(

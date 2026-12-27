@@ -60,6 +60,15 @@ for origin in raw_origins.split(","):
         continue
     allowed_origins.append(cleaned)
 
+@app.after_request
+def strip_cors_without_origin(response: Response) -> Response:
+    # Registered BEFORE CORS(app) so Flask's LIFO after_request order runs it AFTER Flask-Cors.
+    if not request.headers.get("Origin"):
+        response.headers.pop("Access-Control-Allow-Origin", None)
+        response.headers.pop("Access-Control-Allow-Credentials", None)
+    return response
+
+
 CORS(
     app,
     resources={r"/api/*": {"origins": allowed_origins}},
