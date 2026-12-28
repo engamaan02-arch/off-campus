@@ -7,6 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   ShieldCheck,
   Sparkles,
@@ -98,6 +100,7 @@ export default function AuthPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Carousel state
   const [slideIdx, setSlideIdx] = useState(0);
@@ -421,7 +424,6 @@ export default function AuthPage() {
                   <input
                     className="input"
                     required
-                    placeholder="Ananya Kulkarni"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                   />
@@ -430,7 +432,6 @@ export default function AuthPage() {
                   <label>Display name</label>
                   <input
                     className="input"
-                    placeholder="Ananya"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                   />
@@ -466,19 +467,43 @@ export default function AuthPage() {
                     </button>
                   )}
                 </div>
-                <input
-                  className="input"
-                  type="password"
-                  required
-                  minLength={mode === 'login' ? 6 : 8}
-                  placeholder={
-                    mode === 'login'
-                      ? 'Enter your password'
-                      : '8+ chars with uppercase, lowercase, number & symbol'
-                  }
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <div style={{ position: 'relative' }}>
+                  <input
+                    className="input"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={mode === 'login' ? 6 : 8}
+                    style={{ paddingRight: 42 }}
+                    placeholder={
+                      mode === 'login'
+                        ? 'Enter your password'
+                        : '8+ chars with uppercase, lowercase, number & symbol'
+                    }
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      padding: 4,
+                      display: 'grid',
+                      placeItems: 'center',
+                      color: 'var(--slate)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
               </div>
             )}
 
