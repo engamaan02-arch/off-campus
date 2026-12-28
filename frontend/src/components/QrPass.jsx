@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 
-export default function QrPass({ code, size = 108 }) {
+export default function QrPass({ code, size = 104 }) {
   const [dataUrl, setDataUrl] = useState('');
 
   useEffect(() => {
@@ -13,7 +13,7 @@ export default function QrPass({ code, size = 108 }) {
     QRCode.toDataURL(code, {
       width: size * 2,
       margin: 1,
-      color: { dark: '#2B1E17', light: '#FFFDF9' },
+      color: { dark: '#292827', light: '#FFFFFF' },
     })
       .then((url) => {
         if (active) setDataUrl(url);
@@ -30,19 +30,21 @@ export default function QrPass({ code, size = 108 }) {
 
   return (
     <div
-      className="card-soft"
+      className="card-cyan"
       style={{
-        padding: '10px 12px',
+        padding: '12px 14px',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
         gap: 12,
       }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span className="muted" style={{ fontSize: 12 }}>Cafe check-in pass</span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--cyan-deep)' }}>
+          Cafe Check-In Pass
+        </span>
         <span className="mono badge badge-espresso" style={{ alignSelf: 'flex-start' }}>{code}</span>
-        <span className="muted" style={{ fontSize: 11.5 }}>Show QR or code at the cafe table</span>
+        <span className="muted" style={{ fontSize: 12 }}>Show QR or code when you arrive</span>
       </div>
       {dataUrl && (
         <img
@@ -53,10 +55,11 @@ export default function QrPass({ code, size = 108 }) {
           style={{
             width: size,
             height: size,
-            borderRadius: 10,
-            border: '1px solid var(--border-strong)',
-            background: '#fffdf9',
+            borderRadius: 12,
+            border: '1px solid var(--border-color)',
+            background: '#fff',
             flexShrink: 0,
+            padding: 4,
           }}
         />
       )}

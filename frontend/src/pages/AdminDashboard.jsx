@@ -31,11 +31,9 @@ export default function AdminDashboard() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
 
-  // Verification modal
   const [previewItem, setPreviewItem] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  // Cafe Partner modals
   const [cafeReviewItem, setCafeReviewItem] = useState(null);
   const [cafeReviewNote, setCafeReviewNote] = useState('');
   const [provisionOpen, setProvisionOpen] = useState(false);
@@ -43,12 +41,10 @@ export default function AdminDashboard() {
     cafe_name: '', area_address: '', city: 'Pune', contact_name: '', contact_email: '', contact_phone: '', notes: '',
   });
 
-  // Team promote state
   const [promoteEmail, setPromoteEmail] = useState('');
   const [promoteRole, setPromoteRole] = useState('admin');
   const [promoteNotes, setPromoteNotes] = useState('');
 
-  // Matching trigger state
   const [matchForm, setMatchForm] = useState({
     city_area: 'Pune',
     target_size: 4,
@@ -125,7 +121,7 @@ export default function AdminDashboard() {
 
   const handleCafeReview = async (item, decision) => {
     if (decision === 'rejected' && !cafeReviewNote.trim()) {
-      notify('Please include a short note when rejecting a cafe application.', 'ochre');
+      notify('Please include a short note when rejecting a partner application.', 'ochre');
       return;
     }
     setBusy(true);
@@ -133,7 +129,7 @@ export default function AdminDashboard() {
       await api.reviewCafeApplication(item.id, decision, cafeReviewNote.trim());
       notify(
         decision === 'approved'
-          ? `${item.cafe_name} approved! Partner granted Organizer access.`
+          ? `${item.cafe_name} approved! Partner granted Event Manager access.`
           : `${item.cafe_name} application rejected.`,
         decision === 'approved' ? 'sage' : 'ochre'
       );
@@ -154,8 +150,8 @@ export default function AdminDashboard() {
       const res = await api.provisionCafePartner(provisionForm);
       notify(
         res.invite_pending
-          ? `Invite created for ${provisionForm.contact_email}. They get Organizer access on signup.`
-          : `${provisionForm.cafe_name} provisioned as an approved Organizer!`,
+          ? `Invite created for ${provisionForm.contact_email}. They get Event Manager access on signup.`
+          : `${provisionForm.cafe_name} provisioned as an approved Event Manager!`,
         'sage'
       );
       setProvisionOpen(false);
@@ -191,9 +187,7 @@ export default function AdminDashboard() {
   };
 
   const handleRoleChange = async (member, updates) => {
-    if (updates.account_status === 'suspended' && !window.confirm(`Suspend access for ${member.email}?`)) {
-      return;
-    }
+    if (updates.account_status === 'suspended' && !window.confirm(`Suspend access for ${member.email}?`)) return;
     if (member.role === 'admin' && updates.role && updates.role !== 'admin') {
       if (!window.confirm(`Demote ${member.email} from Admin to ${updates.role}?`)) return;
     }
@@ -212,52 +206,86 @@ export default function AdminDashboard() {
   const navItems = [
     { key: 'overview', label: 'Overview', icon: LayoutGrid },
     { key: 'verifications', label: 'ID Queue', icon: ShieldCheck, badge: stats.pending_verifications || 0 },
-    { key: 'cafes', label: 'Cafe Partners', icon: Store, badge: stats.pending_cafe_applications || 0 },
-    { key: 'matching', label: 'Run Matching', icon: Sparkles },
+    { key: 'cafes', label: 'Partners', icon: Store, badge: stats.pending_cafe_applications || 0 },
+    { key: 'matching', label: 'Matching', icon: Sparkles },
     { key: 'moderation', label: 'Moderation', icon: ShieldAlert, badge: stats.open_reports || 0 },
-    { key: 'team', label: 'Team Authority', icon: UserCog },
+    { key: 'team', label: 'Team & Roles', icon: UserCog },
   ];
 
   const pendingQueue = verifications.filter((v) => v.status === 'pending');
   const filteredMembers = (team.members || []).filter((m) => (teamFilter === 'all' ? true : m.role === teamFilter));
+  const totalStudents = Math.max(1, stats.total_students ?? 1);
+  const approvedPct = Math.round(((stats.approved_students ?? 0) / totalStudents) * 100);
+  const pendingPct = Math.round(((stats.pending_verifications ?? 0) / totalStudents) * 100);
 
   return (
     <AppShell navItems={navItems} activeKey={tab} onSelect={setTab} subtitle="Admin Console">
       {toast && (
-        <div className={`alert alert-${toast.tone}`} style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 120, boxShadow: 'var(--shadow-md)', maxWidth: 380 }}>
+        <div className={`alert alert-${toast.tone} toast-floating`}>
           <span>{toast.msg}</span>
         </div>
       )}
 
       {/* OVERVIEW */}
       {tab === 'overview' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+        <div key="overview" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div>
-            <span className="eyebrow">Operations pulse</span>
+            <span className="eyebrow" style={{ color: 'var(--pink-deep)' }}>Platform overview</span>
             <h1 style={{ fontSize: 34, marginTop: 4 }}>Admin Dashboard</h1>
-            <p className="muted">Verify students, launch cross-college cafe cohorts, and keep the community warm and safe.</p>
+            <p className="muted">Verify students, approve partners, launch cross-college cohorts, and keep Campus Connect safe.</p>
           </div>
 
           <div className="grid-4">
+            <div className="card-olive">
+              <div className="eyebrow" style={{ color: 'var(--olive-deep)' }}>Verified Students</div>
+              <div className="stat-num" style={{ marginTop: 6 }}>{stats.approved_students ?? 0}</div>
+              <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>of {stats.total_students ?? 0} · {stats.unique_colleges ?? 0} colleges</div>
+            </div>
             <div className="card-latte">
-              <div className="eyebrow">Verified Students</div>
-              <div className="font-display" style={{ fontSize: 34, marginTop: 4 }}>{stats.approved_students ?? 0}</div>
-              <div className="muted" style={{ fontSize: 12.5 }}>of {stats.total_students ?? 0} across {stats.unique_colleges ?? 0} colleges</div>
+              <div className="eyebrow" style={{ color: 'var(--apricot-deep)' }}>Pending IDs</div>
+              <div className="stat-num" style={{ marginTop: 6 }}>{stats.pending_verifications ?? 0}</div>
+              <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>Awaiting signed review</div>
             </div>
-            <div className="card">
-              <div className="eyebrow" style={{ color: 'var(--ochre)' }}>Pending IDs</div>
-              <div className="font-display" style={{ fontSize: 34, marginTop: 4, color: 'var(--ochre)' }}>{stats.pending_verifications ?? 0}</div>
-              <div className="muted" style={{ fontSize: 12.5 }}>Awaiting signed review</div>
+            <div className="card-cyan">
+              <div className="eyebrow" style={{ color: 'var(--cyan-deep)' }}>Active Circles</div>
+              <div className="stat-num" style={{ marginTop: 6 }}>{stats.active_match_groups ?? 0}</div>
+              <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>{stats.active_events ?? 0} open events</div>
             </div>
-            <div className="card">
-              <div className="eyebrow" style={{ color: 'var(--sage)' }}>Active Cohorts</div>
-              <div className="font-display" style={{ fontSize: 34, marginTop: 4, color: 'var(--sage)' }}>{stats.active_match_groups ?? 0}</div>
-              <div className="muted" style={{ fontSize: 12.5 }}>{stats.active_events ?? 0} open cafe events</div>
+            <div className="card-coral">
+              <div className="eyebrow" style={{ color: 'var(--coral-deep)' }}>Open Reports</div>
+              <div className="stat-num" style={{ marginTop: 6 }}>{stats.open_reports ?? 0}</div>
+              <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>{stats.total_blocks ?? 0} active member blocks</div>
             </div>
-            <div className="card">
-              <div className="eyebrow" style={{ color: 'var(--clay)' }}>Open Reports</div>
-              <div className="font-display" style={{ fontSize: 34, marginTop: 4, color: 'var(--clay)' }}>{stats.open_reports ?? 0}</div>
-              <div className="muted" style={{ fontSize: 12.5 }}>{stats.total_blocks ?? 0} active member blocks</div>
+          </div>
+
+          {/* Visual Platform Health Bar Chart */}
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <span className="eyebrow">Community pulse</span>
+              <h2 style={{ fontSize: 22, marginTop: 4 }}>Verification &amp; activity snapshot</h2>
+            </div>
+            <div className="bar-chart">
+              <div className="bar-row">
+                <div className="bar-meta">
+                  <span style={{ fontWeight: 600 }}>Student ID verification rate</span>
+                  <span className="mono muted">{stats.approved_students ?? 0}/{stats.total_students ?? 0} ({approvedPct}%)</span>
+                </div>
+                <div className="bar-track"><div className="bar-fill" style={{ width: `${approvedPct}%`, background: 'var(--olive)' }} /></div>
+              </div>
+              <div className="bar-row">
+                <div className="bar-meta">
+                  <span style={{ fontWeight: 600 }}>Pending ID queue load</span>
+                  <span className="mono muted">{stats.pending_verifications ?? 0} awaiting ({pendingPct}%)</span>
+                </div>
+                <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.min(100, Math.max(pendingPct, 4))}%`, background: 'var(--apricot)' }} /></div>
+              </div>
+              <div className="bar-row">
+                <div className="bar-meta">
+                  <span style={{ fontWeight: 600 }}>Cross-college cohorts active</span>
+                  <span className="mono muted">{stats.active_match_groups ?? 0} groups · {stats.unique_colleges ?? 0} campuses</span>
+                </div>
+                <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.min(100, (stats.active_match_groups ?? 0) * 18)}%`, background: 'var(--cyan)' }} /></div>
+              </div>
             </div>
           </div>
 
@@ -311,10 +339,10 @@ export default function AdminDashboard() {
 
       {/* ID VERIFICATION QUEUE */}
       {tab === 'verifications' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div key="verifications" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div>
             <span className="eyebrow">Private bucket review</span>
-            <h1 style={{ fontSize: 32, marginTop: 4 }}>ID Verification Queue</h1>
+            <h1 style={{ fontSize: 34, marginTop: 4 }}>ID Verification Queue</h1>
             <p className="muted">Previews load through short-lived signed URLs from <code className="mono">college-ids</code>.</p>
           </div>
 
@@ -331,11 +359,7 @@ export default function AdminDashboard() {
               </thead>
               <tbody>
                 {verifications.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: 28, color: 'var(--slate)' }}>
-                      No ID verification uploads yet.
-                    </td>
-                  </tr>
+                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: 28, color: 'var(--text-secondary)' }}>No ID verification uploads yet.</td></tr>
                 ) : (
                   verifications.map((v) => (
                     <tr key={v.id}>
@@ -365,15 +389,15 @@ export default function AdminDashboard() {
 
       {/* CAFE PARTNER APPROVALS */}
       {tab === 'cafes' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div key="cafes" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
             <div>
               <span className="eyebrow">Approval-gated hosts</span>
-              <h1 style={{ fontSize: 32, marginTop: 4 }}>Cafe Partner Approvals</h1>
-              <p className="muted">Approve cafe organizer requests or directly provision outreach-onboarded Pune partners.</p>
+              <h1 style={{ fontSize: 34, marginTop: 4 }}>Partner &amp; Venue Management</h1>
+              <p className="muted">Approve Event Manager requests or provision outreach-onboarded cafe partners.</p>
             </div>
             <button className="btn btn-primary" onClick={() => setProvisionOpen(true)}>
-              <UserPlus size={16} /> Provision cafe partner
+              <UserPlus size={16} /> Provision partner
             </button>
           </div>
 
@@ -390,11 +414,7 @@ export default function AdminDashboard() {
               </thead>
               <tbody>
                 {cafeApps.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: 28, color: 'var(--slate)' }}>
-                      No cafe partner applications yet.
-                    </td>
-                  </tr>
+                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: 28, color: 'var(--text-secondary)' }}>No partner applications yet.</td></tr>
                 ) : (
                   cafeApps.map((a) => (
                     <tr key={a.id}>
@@ -406,11 +426,7 @@ export default function AdminDashboard() {
                         <div>{a.contact_name}</div>
                         <div className="muted" style={{ fontSize: 12 }}>{a.contact_email}</div>
                       </td>
-                      <td>
-                        <span className="badge badge-neutral">
-                          {a.source === 'admin_provisioned' ? 'Outreach' : 'Self-applied'}
-                        </span>
-                      </td>
+                      <td><span className="badge badge-neutral">{a.source === 'admin_provisioned' ? 'Outreach' : 'Self-applied'}</span></td>
                       <td><StatusBadge status={a.status} /></td>
                       <td>
                         <button className="btn btn-secondary btn-sm" onClick={() => { setCafeReviewItem(a); setCafeReviewNote(a.review_notes || ''); }}>
@@ -426,18 +442,16 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* RUN MATCHING */}
+      {/* MATCHING */}
       {tab === 'matching' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div key="matching" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div>
             <span className="eyebrow">Cohort builder</span>
-            <h1 style={{ fontSize: 32, marginTop: 4 }}>Run Cross-College Matching</h1>
-            <p className="muted">
-              Groups verified students into balanced 4–6 person cafe cohorts scoring interest overlap, cross-college spread, vibe, energy timing, and blocks.
-            </p>
+            <h1 style={{ fontSize: 34, marginTop: 4 }}>Run Cross-College Matching</h1>
+            <p className="muted">Groups verified students into balanced 4–6 person circles scoring interests, campus diversity, vibe, and blocks.</p>
           </div>
 
-          <form className="card-latte" onSubmit={handleRunMatching} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form className="card-cyan" onSubmit={handleRunMatching} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="grid-3">
               <div className="field">
                 <label>City / area</label>
@@ -456,12 +470,10 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="toggle-row" style={{ background: 'var(--bg-surface)' }}>
+            <div className="toggle-row" style={{ background: '#fff' }}>
               <div>
                 <strong style={{ fontSize: 14 }}>Include already-matched students</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>
-                  Turn on for fresh remix rounds; turn off to match only unassigned verified students.
-                </div>
+                <div className="muted" style={{ fontSize: 12.5 }}>Turn on for remix rounds; turn off to match only unassigned students.</div>
               </div>
               <button
                 type="button"
@@ -491,7 +503,7 @@ export default function AdminDashboard() {
                 <h3 style={{ fontSize: 21 }}>{g.name}</h3>
                 <div className="muted" style={{ fontSize: 13 }}>{g.cafe_suggestion} · {g.meetup_slot}</div>
                 <div className="card-soft" style={{ fontSize: 13, padding: 12 }}>{g.match_reason}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--cocoa)' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
                   <strong>{g.member_count} members:</strong> {g.members.map((m) => `${m.display_name} (${m.college_name.split(' ')[0]})`).join(', ')}
                 </div>
               </div>
@@ -500,13 +512,13 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* MODERATION QUEUE */}
+      {/* MODERATION */}
       {tab === 'moderation' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div key="moderation" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div>
-            <span className="eyebrow">Trust &amp; safety</span>
-            <h1 style={{ fontSize: 32, marginTop: 4 }}>Reports &amp; Moderation Queue</h1>
-            <p className="muted">Review reports and blocks submitted from match groups.</p>
+            <span className="eyebrow" style={{ color: 'var(--coral-deep)' }}>Trust &amp; safety</span>
+            <h1 style={{ fontSize: 34, marginTop: 4 }}>Reports &amp; Moderation</h1>
+            <p className="muted">Review reports and blocks submitted from match circles.</p>
           </div>
 
           <div className="table-wrap">
@@ -522,41 +534,27 @@ export default function AdminDashboard() {
               </thead>
               <tbody>
                 {reports.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: 28, color: 'var(--slate)' }}>
-                      No moderation reports yet.
-                    </td>
-                  </tr>
+                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: 28, color: 'var(--text-secondary)' }}>No moderation reports yet.</td></tr>
                 ) : (
                   reports.map((r) => (
                     <tr key={r.id}>
-                      <td>
-                        <span className={`badge ${r.action_type === 'block' ? 'badge-espresso' : 'badge-clay'}`}>
-                          {r.action_type}
-                        </span>
-                      </td>
+                      <td><span className={`badge ${r.action_type === 'block' ? 'badge-espresso' : 'badge-clay'}`}>{r.action_type}</span></td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{r.reporter_name}</div>
                         <div className="muted" style={{ fontSize: 12 }}>→ {r.reported_name}</div>
                       </td>
                       <td style={{ maxWidth: 320 }}>
-                        <div style={{ fontWeight: 600, fontSize: 12.5, textTransform: 'capitalize' }}>
-                          {r.category.replace('_', ' ')}
-                        </div>
+                        <div style={{ fontWeight: 600, fontSize: 12.5, textTransform: 'capitalize' }}>{r.category.replace('_', ' ')}</div>
                         <div className="muted" style={{ fontSize: 13 }}>{r.reason}</div>
                       </td>
                       <td><StatusBadge status={r.status === 'open' ? 'report_open' : r.status} label={r.status} /></td>
                       <td>
                         <div style={{ display: 'flex', gap: 6 }}>
                           {r.status !== 'resolved' && (
-                            <button className="btn btn-sage btn-sm" onClick={() => handleReportStatus(r, 'resolved')}>
-                              Resolve
-                            </button>
+                            <button className="btn btn-sage btn-sm" onClick={() => handleReportStatus(r, 'resolved')}>Resolve</button>
                           )}
                           {r.status !== 'dismissed' && (
-                            <button className="btn btn-secondary btn-sm" onClick={() => handleReportStatus(r, 'dismissed')}>
-                              Dismiss
-                            </button>
+                            <button className="btn btn-secondary btn-sm" onClick={() => handleReportStatus(r, 'dismissed')}>Dismiss</button>
                           )}
                         </div>
                       </td>
@@ -569,38 +567,35 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* ADMIN & TEAM AUTHORITY */}
+      {/* TEAM & ROLES */}
       {tab === 'team' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div key="team" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           <div>
-            <span className="eyebrow">Owner &amp; partner authority</span>
-            <h1 style={{ fontSize: 32, marginTop: 4 }}>Admin &amp; Team Authority</h1>
-            <p className="muted">
-              Promote trusted partners to admin or organizer, suspend/demote access, and audit every role change. The last active admin is protected from removal.
-            </p>
+            <span className="eyebrow">Authority &amp; audit</span>
+            <h1 style={{ fontSize: 34, marginTop: 4 }}>User &amp; Role Management</h1>
+            <p className="muted">Promote trusted partners, manage access, and review audit logs. The last active admin is protected.</p>
           </div>
 
-          {/* Promote partner card */}
-          <form className="card-latte" onSubmit={handlePromote} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form className="card-pink" onSubmit={handlePromote} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <h3 style={{ fontSize: 20 }}>Grant Role / Invite Trusted Partner</h3>
+              <h3 style={{ fontSize: 20 }}>Grant Role / Invite Partner</h3>
               <span className="badge badge-espresso">{team.active_admin_count} active admin{team.active_admin_count === 1 ? '' : 's'}</span>
             </div>
             <div className="grid-3">
               <div className="field">
                 <label>Partner email *</label>
-                <input className="input" type="email" required placeholder="partner@offcampus.cafe" value={promoteEmail} onChange={(e) => setPromoteEmail(e.target.value)} />
+                <input className="input" type="email" required placeholder="partner@campusconnect.in" value={promoteEmail} onChange={(e) => setPromoteEmail(e.target.value)} />
               </div>
               <div className="field">
-                <label>Role to grant</label>
+                <label>Role</label>
                 <select className="select" value={promoteRole} onChange={(e) => setPromoteRole(e.target.value)}>
                   <option value="admin">Admin (full control)</option>
-                  <option value="event_manager">Organizer / Cafe Partner</option>
+                  <option value="event_manager">Event Manager</option>
                 </select>
               </div>
               <div className="field">
                 <label>Reason / note</label>
-                <input className="input" placeholder="Co-founder / Pune ops lead" value={promoteNotes} onChange={(e) => setPromoteNotes(e.target.value)} />
+                <input className="input" placeholder="Co-founder / ops lead" value={promoteNotes} onChange={(e) => setPromoteNotes(e.target.value)} />
               </div>
             </div>
             <div>
@@ -610,23 +605,17 @@ export default function AdminDashboard() {
             </div>
           </form>
 
-          {/* Directory */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <h3 style={{ fontSize: 22 }}>Directory ({filteredMembers.length})</h3>
-              <div className="chip-group">
+              <div className="seg-tabs">
                 {[
                   { key: 'all', label: `All (${team.members?.length || 0})` },
                   { key: 'admin', label: `Admins (${team.admins?.length || 0})` },
-                  { key: 'event_manager', label: `Organizers (${team.event_managers?.length || 0})` },
+                  { key: 'event_manager', label: `Managers (${team.event_managers?.length || 0})` },
                   { key: 'student', label: `Students (${team.students?.length || 0})` },
                 ].map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    className={`chip ${teamFilter === f.key ? 'selected' : ''}`}
-                    onClick={() => setTeamFilter(f.key)}
-                  >
+                  <button key={f.key} type="button" className={`seg-tab ${teamFilter === f.key ? 'active' : ''}`} onClick={() => setTeamFilter(f.key)}>
                     {f.label}
                   </button>
                 ))}
@@ -640,7 +629,7 @@ export default function AdminDashboard() {
                     <th>Member</th>
                     <th>Role</th>
                     <th>Access</th>
-                    <th>Manage Authority</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -659,11 +648,10 @@ export default function AdminDashboard() {
                             style={{ width: 160, padding: '6px 10px', fontSize: 13 }}
                             value={m.role}
                             disabled={busy || isLastAdmin}
-                            title={isLastAdmin ? 'Cannot demote the last active admin' : 'Change role'}
                             onChange={(e) => handleRoleChange(m, { role: e.target.value })}
                           >
                             <option value="student">Student</option>
-                            <option value="event_manager">Organizer</option>
+                            <option value="event_manager">Event Manager</option>
                             <option value="admin">Admin</option>
                           </select>
                         </td>
@@ -673,19 +661,17 @@ export default function AdminDashboard() {
                           </span>
                         </td>
                         <td>
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                            {isLastAdmin ? (
-                              <span className="muted" style={{ fontSize: 12 }}>Last active admin (protected)</span>
-                            ) : (
-                              <button
-                                className={`btn btn-sm ${isSuspended ? 'btn-sage' : 'btn-danger'}`}
-                                disabled={busy}
-                                onClick={() => handleRoleChange(m, { account_status: isSuspended ? 'active' : 'suspended', reason: isSuspended ? 'Access restored by admin' : 'Access suspended by admin' })}
-                              >
-                                {isSuspended ? 'Restore' : 'Suspend'}
-                              </button>
-                            )}
-                          </div>
+                          {isLastAdmin ? (
+                            <span className="muted" style={{ fontSize: 12 }}>Last admin (protected)</span>
+                          ) : (
+                            <button
+                              className={`btn btn-sm ${isSuspended ? 'btn-sage' : 'btn-danger'}`}
+                              disabled={busy}
+                              onClick={() => handleRoleChange(m, { account_status: isSuspended ? 'active' : 'suspended', reason: isSuspended ? 'Access restored by admin' : 'Access suspended by admin' })}
+                            >
+                              {isSuspended ? 'Restore' : 'Suspend'}
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -695,7 +681,6 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Pending invites */}
           {team.invites?.length > 0 && (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <h3 style={{ fontSize: 19 }}>Pending Partner Invites</h3>
@@ -709,7 +694,6 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          {/* Audit log */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h3 style={{ fontSize: 22 }}>Audit Log</h3>
             <div className="table-wrap">
@@ -725,7 +709,7 @@ export default function AdminDashboard() {
                 </thead>
                 <tbody>
                   {(team.audit_logs || []).length === 0 ? (
-                    <tr><td colSpan={5} style={{ textAlign: 'center', padding: 24, color: 'var(--slate)' }}>No authority changes recorded yet.</td></tr>
+                    <tr><td colSpan={5} style={{ textAlign: 'center', padding: 24, color: 'var(--text-secondary)' }}>No authority changes recorded yet.</td></tr>
                   ) : (
                     team.audit_logs.map((log) => (
                       <tr key={log.id}>
@@ -744,11 +728,11 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Cafe Application Review Modal */}
+      {/* Cafe Review Modal */}
       <Modal
         open={Boolean(cafeReviewItem)}
         onClose={() => setCafeReviewItem(null)}
-        title={cafeReviewItem?.cafe_name || 'Cafe Partner Application'}
+        title={cafeReviewItem?.cafe_name || 'Partner Application'}
         subtitle={cafeReviewItem ? `${cafeReviewItem.area_address}, ${cafeReviewItem.city} · ${cafeReviewItem.contact_name}` : ''}
       >
         {cafeReviewItem && (
@@ -757,35 +741,29 @@ export default function AdminDashboard() {
               <span className="muted" style={{ fontSize: 13.5 }}>{cafeReviewItem.contact_email} {cafeReviewItem.contact_phone ? `· ${cafeReviewItem.contact_phone}` : ''}</span>
               <StatusBadge status={cafeReviewItem.status} />
             </div>
-            {cafeReviewItem.notes && (
-              <div className="card-soft" style={{ fontSize: 13.5 }}>{cafeReviewItem.notes}</div>
-            )}
+            {cafeReviewItem.notes && <div className="card-soft" style={{ fontSize: 13.5 }}>{cafeReviewItem.notes}</div>}
             <div className="field">
               <label>Review note (required if rejecting)</label>
-              <input className="input" value={cafeReviewNote} onChange={(e) => setCafeReviewNote(e.target.value)} placeholder="Approved for weekend cohorts / Needs seating capacity confirmation" />
+              <input className="input" value={cafeReviewNote} onChange={(e) => setCafeReviewNote(e.target.value)} placeholder="Approved for weekend cohorts" />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button className="btn btn-danger" disabled={busy} onClick={() => handleCafeReview(cafeReviewItem, 'rejected')}>
-                Reject
-              </button>
-              <button className="btn btn-sage" disabled={busy} onClick={() => handleCafeReview(cafeReviewItem, 'approved')}>
-                Approve &amp; Grant Organizer
-              </button>
+              <button className="btn btn-danger" disabled={busy} onClick={() => handleCafeReview(cafeReviewItem, 'rejected')}>Reject</button>
+              <button className="btn btn-sage" disabled={busy} onClick={() => handleCafeReview(cafeReviewItem, 'approved')}>Approve &amp; Grant Access</button>
             </div>
           </div>
         )}
       </Modal>
 
-      {/* Provision Cafe Partner Modal */}
+      {/* Provision Partner Modal */}
       <Modal
         open={provisionOpen}
         onClose={() => setProvisionOpen(false)}
-        title="Provision Cafe Partner"
-        subtitle="Directly onboard an outreach-approved Pune cafe and grant Organizer access."
+        title="Provision Event Partner"
+        subtitle="Directly onboard an outreach-approved partner and grant Event Manager access."
       >
         <form onSubmit={handleProvisionCafe} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           <div className="field">
-            <label>Cafe name *</label>
+            <label>Cafe / venue name *</label>
             <input className="input" required value={provisionForm.cafe_name} onChange={(e) => setProvisionForm({ ...provisionForm, cafe_name: e.target.value })} placeholder="Subko Courtyard" />
           </div>
           <div className="grid-2" style={{ gap: 10 }}>

@@ -13,10 +13,13 @@ import NotFoundPage from './pages/NotFoundPage';
 
 function FullScreenLoader() {
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--espresso)' }}>
-      <div style={{ textAlign: 'center' }}>
-        <div className="brand-logo" style={{ width: 46, height: 46, fontSize: 22, margin: '0 auto 12px' }}>O</div>
-        <div className="muted" style={{ fontSize: 14 }}>Warming up OffCampus…</div>
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg-base)' }}>
+      <div style={{ textAlign: 'center' }} className="anim-enter">
+        <div className="brand-logo" style={{ width: 52, height: 52, borderRadius: 16, margin: '0 auto 14px' }}>
+          <span className="brand-logo-dots" />
+        </div>
+        <div className="font-display" style={{ fontSize: 19, color: 'var(--text-primary)' }}>Campus Connect</div>
+        <div className="muted" style={{ fontSize: 13.5, marginTop: 4 }}>Opening your digital campus…</div>
       </div>
     </div>
   );

@@ -5,15 +5,15 @@ const MAP = {
   approved: { cls: 'badge-sage', label: 'Verified', Icon: CheckCircle2 },
   confirmed: { cls: 'badge-sage', label: 'RSVP Confirmed', Icon: CheckCircle2 },
   going: { cls: 'badge-sage', label: 'Going', Icon: CheckCircle2 },
-  checked_in: { cls: 'badge-sage', label: 'Checked in', Icon: CheckCircle2 },
+  checked_in: { cls: 'badge-cyan', label: 'Checked in', Icon: CheckCircle2 },
   resolved: { cls: 'badge-sage', label: 'Resolved', Icon: CheckCircle2 },
-  open: { cls: 'badge-sage', label: 'Open', Icon: CheckCircle2 },
+  open: { cls: 'badge-cyan', label: 'Open', Icon: CheckCircle2 },
 
   pending: { cls: 'badge-ochre', label: 'Pending Review', Icon: Clock3 },
   waitlisted: { cls: 'badge-ochre', label: 'Waitlisted', Icon: Clock3 },
   maybe: { cls: 'badge-ochre', label: 'Maybe', Icon: Clock3 },
   reviewing: { cls: 'badge-ochre', label: 'Reviewing', Icon: Clock3 },
-  full: { cls: 'badge-ochre', label: 'Full', Icon: Clock3 },
+  full: { cls: 'badge-pink', label: 'Full', Icon: Clock3 },
 
   rejected: { cls: 'badge-clay', label: 'Rejected', Icon: XCircle },
   cancelled: { cls: 'badge-clay', label: 'Cancelled', Icon: XCircle },
@@ -35,7 +35,7 @@ export default function StatusBadge({ status, label }) {
   const Icon = cfg.Icon;
   return (
     <span className={`badge ${cfg.cls}`}>
-      {Icon && <Icon size={13} />}
+      {Icon && <Icon size={12.5} />}
       <span>{label || cfg.label}</span>
     </span>
   );

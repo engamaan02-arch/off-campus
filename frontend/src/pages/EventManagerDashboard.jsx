@@ -1,9 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Calendar, CheckCircle2, ClipboardList, MapPin, Plus, QrCode, ShieldAlert, Store, Users } from 'lucide-react';
+import {
+  BarChart3,
+  Calendar,
+  CheckCircle2,
+  ClipboardList,
+  MapPin,
+  Plus,
+  QrCode,
+  ShieldAlert,
+  Store,
+  Users,
+} from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { BUDGET_OPTIONS, CAFE_VIBE_OPTIONS, formatEventDate, labelFor } from '../lib/constants';
+import { BUDGET_OPTIONS, CAFE_VIBE_OPTIONS, EDITORIAL_IMAGES, formatEventDate, labelFor } from '../lib/constants';
 import AppShell from '../components/AppShell';
 import Modal from '../components/Modal';
 import StatusBadge from '../components/StatusBadge';
@@ -21,7 +32,13 @@ const EMPTY_EVENT = {
   vibe_tag: 'quiet_corner',
 };
 
-// Format a Date or ISO timestamp for <input type="datetime-local"> in local timezone
+const EVENT_BANNERS = [
+  EDITORIAL_IMAGES.heroCafe,
+  EDITORIAL_IMAGES.eventGathering,
+  EDITORIAL_IMAGES.campusCourtyard,
+  EDITORIAL_IMAGES.communityStudy,
+];
+
 function toDatetimeLocalValue(input) {
   if (!input) return '';
   const d = input instanceof Date ? input : new Date(input);
@@ -36,6 +53,7 @@ export default function EventManagerDashboard() {
   const isApprovedOrganizer = user?.role === 'event_manager' || user?.role === 'admin';
 
   const [tab, setTab] = useState('events');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [events, setEvents] = useState([]);
   const [selectedEventId, setSelectedEventId] = useState('');
   const [roster, setRoster] = useState([]);
@@ -82,12 +100,12 @@ export default function EventManagerDashboard() {
       <AppShell
         navItems={[{ key: 'status', label: 'Application Status', icon: Store }]}
         activeKey="status"
-        subtitle="Cafe Partner Studio"
+        subtitle="Event Manager"
       >
-        <div style={{ maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div className="anim-enter" style={{ maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div>
             <span className="eyebrow">Approval-gated access</span>
-            <h1 style={{ fontSize: 32, marginTop: 4 }}>Organizer / Cafe Partner Studio</h1>
+            <h1 style={{ fontSize: 34, marginTop: 4 }}>Event Manager Studio</h1>
           </div>
 
           <div className={`alert ${status === 'rejected' ? 'alert-clay' : 'alert-ochre'}`}>
@@ -98,11 +116,11 @@ export default function EventManagerDashboard() {
                   ? 'Pending Admin Approval'
                   : status === 'rejected'
                     ? 'Application Needs Updates'
-                    : 'Cafe Partner Approval Required'}
+                    : 'Partner Approval Required'}
               </strong>
               <div style={{ fontSize: 13.5, marginTop: 3 }}>
-                Unapproved cafes cannot publish live events or view student rosters. Once an OffCampus admin approves your
-                application, your account is automatically upgraded to Organizer access.
+                Unapproved partners cannot publish live events or view student rosters. Once an admin approves your
+                application, your account is automatically upgraded to Event Manager access.
               </div>
             </div>
           </div>
@@ -128,18 +146,18 @@ export default function EventManagerDashboard() {
                   </button>
                 )}
                 <button className="btn btn-secondary btn-sm" onClick={() => navigate('/student')}>
-                  Back to Student view
+                  Back to Student Space
                 </button>
               </div>
             </div>
           ) : (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
-              <h3 style={{ fontSize: 21 }}>Want to host OffCampus tables at your cafe?</h3>
+              <h3 style={{ fontSize: 21 }}>Want to host Campus Connect tables?</h3>
               <p className="muted" style={{ fontSize: 14 }}>
-                Submit your Pune cafe details to apply as an official OffCampus Organizer partner.
+                Submit your venue details to apply as an official Event Manager partner.
               </p>
               <button className="btn btn-primary" onClick={() => navigate('/partner')}>
-                Apply as Cafe Organizer
+                Apply as Event Partner
               </button>
             </div>
           )}
@@ -188,7 +206,7 @@ export default function EventManagerDashboard() {
         notify('Event slot updated.', 'sage');
       } else {
         await api.createEvent(payload);
-        notify('New cafe meetup slot published!', 'sage');
+        notify('New event slot published!', 'sage');
       }
       setModalOpen(false);
       await loadEvents();
@@ -236,92 +254,117 @@ export default function EventManagerDashboard() {
   };
 
   const totalSeats = events.reduce((s, e) => s + (e.rsvp_count || 0), 0);
+  const totalCapacity = events.reduce((s, e) => s + (e.capacity || 0), 0) || 1;
   const totalCheckedIn = events.reduce((s, e) => s + (e.checked_in_count || 0), 0);
   const selectedEvent = events.find((e) => e.id === selectedEventId) || null;
+  const visibleEvents = events.filter((e) => (statusFilter === 'all' ? true : e.status === statusFilter));
 
   const navItems = [
-    { key: 'events', label: 'Events & Slots', icon: Calendar },
-    { key: 'roster', label: 'Attendee Rosters', icon: ClipboardList },
+    { key: 'events', label: 'Events & Slots', icon: Calendar, badge: events.filter((e) => e.status === 'open').length },
+    { key: 'roster', label: 'Participants', icon: ClipboardList },
+    { key: 'analytics', label: 'Activity', icon: BarChart3 },
   ];
 
   return (
-    <AppShell navItems={navItems} activeKey={tab} onSelect={setTab} subtitle="Organizer Studio">
+    <AppShell navItems={navItems} activeKey={tab} onSelect={setTab} subtitle="Event Manager">
       {toast && (
-        <div className={`alert alert-${toast.tone}`} style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 120, boxShadow: 'var(--shadow-md)' }}>
+        <div className={`alert alert-${toast.tone} toast-floating`}>
           <span>{toast.msg}</span>
         </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 22 }}>
+      <div className="anim-enter" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 14, marginBottom: 24 }}>
         <div>
-          <span className="eyebrow">Host operations</span>
-          <h1 style={{ fontSize: 32, marginTop: 4 }}>
-            {tab === 'events' ? 'Cafe Meetup Slots' : 'Attendee Rosters & Check-In'}
+          <span className="eyebrow" style={{ color: 'var(--apricot-deep)' }}>Host studio</span>
+          <h1 style={{ fontSize: 34, marginTop: 4 }}>
+            {tab === 'events' ? 'Events & Meetup Slots' : tab === 'roster' ? 'Participant Rosters' : 'Event Activity'}
           </h1>
         </div>
         <button className="btn btn-primary" onClick={openCreate}>
-          <Plus size={16} /> New cafe slot
+          <Plus size={16} /> Create event
         </button>
       </div>
 
-      <div className="grid-3" style={{ marginBottom: 22 }}>
+      {/* KPI Row */}
+      <div className="grid-3 anim-enter anim-enter-delay-1" style={{ marginBottom: 24 }}>
         <div className="card-latte">
-          <div className="eyebrow">Total Slots</div>
-          <div className="font-display" style={{ fontSize: 32, marginTop: 4 }}>{events.length}</div>
-          <div className="muted" style={{ fontSize: 13 }}>{events.filter((e) => e.status === 'open').length} currently open</div>
+          <div className="eyebrow" style={{ color: 'var(--apricot-deep)' }}>Total Events</div>
+          <div className="stat-num" style={{ marginTop: 6 }}>{events.length}</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{events.filter((e) => e.status === 'open').length} published &amp; open</div>
         </div>
-        <div className="card">
-          <div className="eyebrow">Confirmed RSVPs</div>
-          <div className="font-display" style={{ fontSize: 32, marginTop: 4 }}>{totalSeats}</div>
-          <div className="muted" style={{ fontSize: 13 }}>Across verified Pune students</div>
+        <div className="card-cyan">
+          <div className="eyebrow" style={{ color: 'var(--cyan-deep)' }}>Registrations</div>
+          <div className="stat-num" style={{ marginTop: 6 }}>{totalSeats}</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{Math.round((totalSeats / totalCapacity) * 100)}% of total seats filled</div>
         </div>
-        <div className="card">
-          <div className="eyebrow">Checked In</div>
-          <div className="font-display" style={{ fontSize: 32, marginTop: 4, color: 'var(--sage)' }}>{totalCheckedIn}</div>
-          <div className="muted" style={{ fontSize: 13 }}>Live cafe arrival tracking</div>
+        <div className="card-olive">
+          <div className="eyebrow" style={{ color: 'var(--olive-deep)' }}>Checked In</div>
+          <div className="stat-num" style={{ marginTop: 6 }}>{totalCheckedIn}</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Live QR &amp; code arrivals</div>
         </div>
       </div>
 
+      {/* EVENTS */}
       {tab === 'events' && (
-        <div className="grid-2">
-          {events.map((ev) => (
-            <div key={ev.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <StatusBadge status={ev.status} />
-                <span className="badge badge-neutral">
-                  <Users size={12} /> {ev.rsvp_count}/{ev.capacity} · {ev.checked_in_count} in
-                </span>
+        <div className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="seg-tabs" style={{ alignSelf: 'flex-start' }}>
+            {[
+              { key: 'all', label: `All (${events.length})` },
+              { key: 'open', label: `Open (${events.filter((e) => e.status === 'open').length})` },
+              { key: 'closed', label: `Closed (${events.filter((e) => e.status !== 'open').length})` },
+            ].map((f) => (
+              <button key={f.key} className={`seg-tab ${statusFilter === f.key ? 'active' : ''}`} onClick={() => setStatusFilter(f.key)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid-2">
+            {visibleEvents.map((ev, idx) => (
+              <div key={ev.id} className="photo-card">
+                <div className="photo-frame" style={{ height: 155 }}>
+                  <img src={EVENT_BANNERS[idx % EVENT_BANNERS.length]} alt={ev.title} />
+                  <div className="photo-overlay-top">
+                    <StatusBadge status={ev.status} />
+                    <span className="badge badge-glass">
+                      <Users size={12} /> {ev.rsvp_count}/{ev.capacity} · {ev.checked_in_count} in
+                    </span>
+                  </div>
+                </div>
+                <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                  <h3 style={{ fontSize: 21 }}>{ev.title}</h3>
+                  <p className="muted" style={{ fontSize: 13.5, flex: 1 }}>{ev.description}</p>
+                  <div style={{ fontSize: 13, color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <MapPin size={14} color="var(--coral-deep)" /> {ev.cafe_name} · ₹{ev.budget_band} ({labelFor(CAFE_VIBE_OPTIONS, ev.vibe_tag)})
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <Calendar size={14} color="var(--cyan-deep)" /> {formatEventDate(ev.event_date)}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 6 }}>
+                    <button className="btn btn-primary btn-sm" onClick={() => { setSelectedEventId(ev.id); setTab('roster'); }}>
+                      Manage roster
+                    </button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => openEdit(ev)}>Edit</button>
+                    {ev.status === 'open' ? (
+                      <button className="btn btn-ghost btn-sm" onClick={() => toggleEventStatus(ev, 'closed')}>Unpublish</button>
+                    ) : (
+                      <button className="btn btn-ghost btn-sm" onClick={() => toggleEventStatus(ev, 'open')}>Re-publish</button>
+                    )}
+                  </div>
+                </div>
               </div>
-              <h3 style={{ fontSize: 21 }}>{ev.title}</h3>
-              <p className="muted" style={{ fontSize: 13.5 }}>{ev.description}</p>
-              <div style={{ fontSize: 13, color: 'var(--cocoa)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <MapPin size={14} color="var(--terracotta)" /> {ev.cafe_name} · ₹{ev.budget_band} ({labelFor(CAFE_VIBE_OPTIONS, ev.vibe_tag)})
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <Calendar size={14} color="var(--sage)" /> {formatEventDate(ev.event_date)}
-                </span>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 6 }}>
-                <button className="btn btn-primary btn-sm" onClick={() => { setSelectedEventId(ev.id); setTab('roster'); }}>
-                  View roster
-                </button>
-                <button className="btn btn-secondary btn-sm" onClick={() => openEdit(ev)}>Edit</button>
-                {ev.status === 'open' ? (
-                  <button className="btn btn-ghost btn-sm" onClick={() => toggleEventStatus(ev, 'closed')}>Close slot</button>
-                ) : (
-                  <button className="btn btn-ghost btn-sm" onClick={() => toggleEventStatus(ev, 'open')}>Re-open</button>
-                )}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
+      {/* ROSTER */}
       {tab === 'roster' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="field" style={{ maxWidth: 440 }}>
-            <label>Select cafe slot</label>
+            <label>Select event slot</label>
             <select className="select" value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)}>
               {events.map((ev) => (
                 <option key={ev.id} value={ev.id}>
@@ -332,10 +375,11 @@ export default function EventManagerDashboard() {
           </div>
 
           {selectedEvent && (
-            <div className="card-latte" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+            <div className="card-cyan" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
               <div>
-                <strong>{selectedEvent.cafe_name}</strong> · {formatEventDate(selectedEvent.event_date)}
-                <div style={{ marginTop: 4 }}>
+                <div style={{ fontWeight: 700, fontSize: 16 }}>{selectedEvent.cafe_name}</div>
+                <div className="muted" style={{ fontSize: 13 }}>{formatEventDate(selectedEvent.event_date)}</div>
+                <div style={{ marginTop: 6 }}>
                   <span className="badge badge-sage">
                     {roster.filter((r) => r.checked_in).length} / {roster.filter((r) => r.rsvp_status !== 'cancelled').length} checked in
                   </span>
@@ -343,10 +387,10 @@ export default function EventManagerDashboard() {
               </div>
               <form onSubmit={handleCodeCheckin} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                  <QrCode size={16} color="var(--slate)" style={{ position: 'absolute', left: 10, pointerEvents: 'none' }} />
+                  <QrCode size={16} color="var(--text-muted)" style={{ position: 'absolute', left: 10, pointerEvents: 'none' }} />
                   <input
                     className="input mono"
-                    style={{ paddingLeft: 32, width: 190, textTransform: 'uppercase' }}
+                    style={{ paddingLeft: 34, width: 190, textTransform: 'uppercase' }}
                     placeholder="OC-XXXX"
                     value={checkinCode}
                     onChange={(e) => setCheckinCode(e.target.value)}
@@ -374,8 +418,8 @@ export default function EventManagerDashboard() {
               <tbody>
                 {roster.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', color: 'var(--slate)', padding: 28 }}>
-                      No RSVPs for this cafe slot yet.
+                    <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
+                      No registrations for this event slot yet.
                     </td>
                   </tr>
                 ) : (
@@ -406,10 +450,37 @@ export default function EventManagerDashboard() {
         </div>
       )}
 
+      {/* ANALYTICS */}
+      {tab === 'analytics' && (
+        <div className="anim-enter card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div>
+            <span className="eyebrow">Seat utilization</span>
+            <h2 style={{ fontSize: 24, marginTop: 4 }}>Attendance across your events</h2>
+          </div>
+          <div className="bar-chart">
+            {events.map((ev, i) => {
+              const pct = Math.min(100, Math.round(((ev.rsvp_count || 0) / Math.max(1, ev.capacity || 1)) * 100));
+              const palette = ['var(--coral)', 'var(--cyan)', 'var(--olive)', 'var(--pink)', 'var(--apricot)'];
+              return (
+                <div key={ev.id} className="bar-row">
+                  <div className="bar-meta">
+                    <span style={{ fontWeight: 600 }}>{ev.title}</span>
+                    <span className="mono muted">{ev.rsvp_count}/{ev.capacity} ({pct}%) · {ev.checked_in_count} checked in</span>
+                  </div>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ width: `${pct}%`, background: palette[i % palette.length] }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingId ? 'Edit cafe slot' : 'Create cafe meetup slot'}
+        title={editingId ? 'Edit event slot' : 'Create event slot'}
         subtitle="Verified students can immediately RSVP once published."
       >
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -423,7 +494,7 @@ export default function EventManagerDashboard() {
           </div>
           <div className="grid-2">
             <div className="field">
-              <label>Cafe name *</label>
+              <label>Cafe / venue name *</label>
               <input className="input" required value={form.cafe_name} onChange={(e) => setForm({ ...form, cafe_name: e.target.value })} placeholder="Blue Tokai Roasters" />
             </div>
             <div className="field">
@@ -458,7 +529,7 @@ export default function EventManagerDashboard() {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 4 }}>
             <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Saving…' : editingId ? 'Save changes' : 'Publish slot'}
+              {busy ? 'Saving…' : editingId ? 'Save changes' : 'Publish event'}
             </button>
           </div>
         </form>

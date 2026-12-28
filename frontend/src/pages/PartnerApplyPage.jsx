@@ -41,11 +41,11 @@ export default function PartnerApplyPage() {
 
   return (
     <div style={{ minHeight: '100vh', padding: '24px clamp(18px, 4vw, 48px) 64px' }}>
-      <div style={{ maxWidth: 960, margin: '0 auto' }}>
+      <div style={{ maxWidth: 1480, margin: '0 auto' }}>
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32 }}>
           <Link to="/" className="brand-mark" style={{ padding: 0 }}>
-            <div className="brand-logo">O</div>
-            <span className="brand-name">OffCampus</span>
+            <div className="brand-logo"><span className="brand-logo-dots" /></div>
+            <span className="brand-name">Campus Connect</span>
           </Link>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <Link to="/" className="btn btn-ghost btn-sm">

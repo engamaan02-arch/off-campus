@@ -143,13 +143,13 @@ export default function OnboardingWizard() {
 
   return (
     <div style={{ minHeight: '100vh', padding: '28px 20px 56px' }}>
-      <div style={{ maxWidth: 820, margin: '0 auto' }}>
+      <div style={{ maxWidth: 1160, margin: '0 auto' }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
           <div className="brand-mark" style={{ padding: 0 }}>
-            <div className="brand-logo">O</div>
+            <div className="brand-logo"><span className="brand-logo-dots" /></div>
             <div>
-              <div className="brand-name" style={{ fontSize: 18 }}>OffCampus</div>
+              <div className="brand-name" style={{ fontSize: 18 }}>Campus Connect</div>
               <div style={{ fontSize: 11.5, color: 'var(--slate)' }}>Member Onboarding</div>
             </div>
           </div>

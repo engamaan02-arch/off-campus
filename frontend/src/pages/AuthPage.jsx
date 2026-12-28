@@ -1,7 +1,69 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ShieldCheck, Coffee, Sparkles, CalendarCheck2, LayoutDashboard } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarCheck2,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  LayoutDashboard,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+
+const CAROUSEL_SLIDES = [
+  {
+    eyebrow: 'Discover Campuses',
+    headline: 'Your campus is just the beginning.',
+    description: 'Discover students and communities beyond your own college.',
+    image: '/images/campus-courtyard.jpg',
+    alt: 'Students walking across a sunlit university campus courtyard',
+    pill: '12+ colleges across Pune',
+    tone: '#BDBB7C',
+  },
+  {
+    eyebrow: 'Campus Match',
+    headline: 'Find people on your wavelength.',
+    description: 'Discover students who share your interests, hobbies and passions.',
+    image: '/images/hero-cafe-table.jpg',
+    alt: 'Diverse college students socializing at a warm cafe courtyard table',
+    pill: 'Live similarity reveal',
+    tone: '#CA827C',
+    showMatchPreview: true,
+  },
+  {
+    eyebrow: 'Discover Communities',
+    headline: "There's a community for everyone.",
+    description: 'Explore communities based on your interests and find people who enjoy the same things.',
+    image: '/images/community-study.jpg',
+    alt: 'Students collaborating in a bright creative studio cafe',
+    pill: 'Interest-based circles',
+    tone: '#83C5CC',
+  },
+  {
+    eyebrow: 'Explore Events',
+    headline: 'More experiences. More connections.',
+    description: 'Find events, activities and experiences happening across campuses.',
+    image: '/images/event-gathering.jpg',
+    alt: 'Evening outdoor student gathering under warm string lights',
+    pill: 'Weekly curated meetups',
+    tone: '#D795B8',
+  },
+  {
+    eyebrow: 'Opportunities',
+    headline: 'Grow beyond your campus.',
+    description: 'Discover opportunities, collaborations and experiences that help you grow.',
+    image: '/images/opportunities-studio.jpg',
+    alt: 'Students collaborating on projects and ideas in an airy sunlit studio',
+    pill: 'Projects & workshops',
+    tone: '#E4BD8B',
+  },
+];
+
+const SLIDE_INTERVAL_MS = 3200;
 
 export default function AuthPage() {
   const [params] = useSearchParams();
@@ -15,8 +77,23 @@ export default function AuthPage() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Carousel state
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+
   const { signIn, signUp, demoSignIn, requestPasswordReset, updatePassword, demoEnabled, backendMode } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (paused) return undefined;
+    const timer = setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % CAROUSEL_SLIDES.length);
+    }, SLIDE_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [paused, slideIdx]);
+
+  const goPrev = () => setSlideIdx((prev) => (prev - 1 + CAROUSEL_SLIDES.length) % CAROUSEL_SLIDES.length);
+  const goNext = () => setSlideIdx((prev) => (prev + 1) % CAROUSEL_SLIDES.length);
 
   const routeAfterAuth = (profile) => {
     if (!profile) return;
@@ -69,61 +146,204 @@ export default function AuthPage() {
     }
   };
 
+  const current = CAROUSEL_SLIDES[slideIdx];
+
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
-      {/* Editorial left panel */}
+    <div className="auth-split">
+      {/* Left: Travora-Inspired Editorial Visual Carousel */}
       <div
-        style={{
-          background: 'var(--espresso)',
-          color: '#f6f1e9',
-          padding: 'clamp(28px, 5vw, 56px)',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: 32,
-        }}
+        className="auth-carousel-wrap"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Link to="/" className="brand-mark" style={{ padding: 0 }}>
-            <div className="brand-logo" style={{ background: '#f6f1e9', color: 'var(--espresso)' }}>O</div>
-            <span className="brand-name" style={{ color: '#f6f1e9' }}>OffCampus</span>
-          </Link>
-          <Link to="/" style={{ fontSize: 13, color: '#d8c9b8', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <ArrowLeft size={14} /> Home
-          </Link>
-        </div>
+        <div className="auth-carousel" aria-roledescription="carousel" aria-label="Campus Connect highlights">
+          {CAROUSEL_SLIDES.map((slide, idx) => (
+            <div
+              key={slide.eyebrow}
+              className={`auth-slide-bg ${idx === slideIdx ? 'active' : ''}`}
+              aria-hidden={idx !== slideIdx}
+            >
+              <img src={slide.image} alt={slide.alt} />
+            </div>
+          ))}
+          <div className="auth-slide-scrim" />
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 440 }}>
-          <span className="mono" style={{ fontSize: 11.5, color: '#e2a386', letterSpacing: '0.14em' }}>
-            SMALL-BATCH STUDENT TABLES
-          </span>
-          <h1 style={{ fontSize: 'clamp(34px, 4vw, 48px)', color: '#fffdf9', lineHeight: 1.08 }}>
-            Good coffee tastes better across campuses.
-          </h1>
-          <p style={{ color: '#d6c8b8', fontSize: 15.5, lineHeight: 1.6 }}>
-            Sign in with your email to complete your 4-step cafe profile, verify your student ID, and join
-            this week&apos;s curated cohorts across Pune.
-          </p>
-        </div>
+          {/* Top Bar */}
+          <div className="auth-carousel-top" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <Link to="/" className="brand-mark" style={{ padding: 0 }}>
+              <div className="brand-logo" style={{ background: 'rgba(255,255,255,0.95)', border: 'none' }}>
+                <span className="brand-logo-dots" />
+              </div>
+              <span className="brand-name" style={{ color: '#fff', textShadow: '0 1px 8px rgba(0,0,0,0.22)' }}>
+                Campus Connect
+              </span>
+            </Link>
+            <Link to="/" className="badge badge-glass" style={{ padding: '6px 13px' }}>
+              <ArrowLeft size={13} /> Home
+            </Link>
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13.5, color: '#e4d8ca' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <ShieldCheck size={16} color="#9bc19d" /> Private ID storage with short-lived admin previews
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <Coffee size={16} color="#e2a386" /> Explainable matches tailored to your social vibe
-          </span>
+          {/* Bottom Storytelling Copy + Controls */}
+          <div className="auth-carousel-bottom">
+            {current.showMatchPreview && (
+              <div
+                key={`preview-${slideIdx}`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 16,
+                  padding: '14px 18px',
+                  borderRadius: 20,
+                  background: 'rgba(255, 252, 248, 0.94)',
+                  backdropFilter: 'blur(12px)',
+                  border: '1px solid rgba(255,255,255,0.75)',
+                  marginBottom: 18,
+                  boxShadow: '0 14px 32px -18px rgba(41,40,39,0.35)',
+                  animation: 'ccScaleIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both',
+                  maxWidth: '100%',
+                }}
+              >
+                <div style={{ position: 'relative', width: 58, height: 58, flexShrink: 0, display: 'grid', placeItems: 'center' }}>
+                  <svg width="58" height="58" viewBox="0 0 58 58">
+                    <circle cx="29" cy="29" r="24" fill="none" stroke="#E2DAD1" strokeWidth="5" />
+                    <circle
+                      cx="29"
+                      cy="29"
+                      r="24"
+                      fill="none"
+                      stroke="#CA827C"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeDasharray={150.8}
+                      strokeDashoffset={12}
+                      transform="rotate(-90 29 29)"
+                    />
+                  </svg>
+                  <span className="font-display" style={{ position: 'absolute', fontSize: 15, fontWeight: 700, color: '#292827' }}>
+                    92%
+                  </span>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#7F3E38' }}>
+                    Same wavelength
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: '#292827', marginTop: 2 }}>
+                    Shared: coding/AI · design · cold brew
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 10.5, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: '#DCEEF0', color: '#245D64' }}>COEP × SID</span>
+                    <span style={{ fontSize: 10.5, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: '#F2E0EA', color: '#783B5C' }}>Music &amp; Art</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div key={slideIdx} className="auth-carousel-copy">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    letterSpacing: '0.14em',
+                    textTransform: 'uppercase',
+                    color: '#292827',
+                    background: current.tone,
+                    padding: '4px 11px',
+                    borderRadius: 999,
+                  }}
+                >
+                  0{slideIdx + 1} · {current.eyebrow}
+                </span>
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: 'rgba(255,255,255,0.92)',
+                    background: 'rgba(255,255,255,0.16)',
+                    backdropFilter: 'blur(8px)',
+                    padding: '4px 11px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(255,255,255,0.25)',
+                  }}
+                >
+                  {current.pill}
+                </span>
+              </div>
+
+              <h1
+                style={{
+                  fontSize: 'clamp(34px, 3.8vw, 52px)',
+                  lineHeight: 1.05,
+                  fontWeight: 500,
+                  color: '#ffffff',
+                  textShadow: '0 2px 16px rgba(41,40,39,0.25)',
+                }}
+              >
+                {current.headline}
+              </h1>
+
+              <p
+                style={{
+                  marginTop: 12,
+                  fontSize: 16.5,
+                  color: 'rgba(255,255,255,0.92)',
+                  maxWidth: 440,
+                  lineHeight: 1.55,
+                }}
+              >
+                {current.description}
+              </p>
+            </div>
+
+            <div className="auth-carousel-controls">
+              <div className="auth-dots" role="tablist" aria-label="Choose slide">
+                {CAROUSEL_SLIDES.map((s, idx) => (
+                  <button
+                    key={s.eyebrow}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === slideIdx}
+                    aria-label={`Slide ${idx + 1}: ${s.eyebrow}`}
+                    className={`auth-dot ${idx === slideIdx ? 'active' : ''}`}
+                    onClick={() => setSlideIdx(idx)}
+                  >
+                    {idx === slideIdx && !paused && <span key={slideIdx} className="auth-dot-fill" />}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button type="button" className="auth-arrow" onClick={goPrev} aria-label="Previous slide">
+                  <ChevronLeft size={18} />
+                </button>
+                <button type="button" className="auth-arrow" onClick={goNext} aria-label="Next slide">
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Form right panel */}
-      <div style={{ display: 'grid', placeItems: 'center', padding: 'clamp(24px, 5vw, 56px)' }}>
-        <div className="card" style={{ width: '100%', maxWidth: 440, padding: 30, boxShadow: 'var(--shadow-sm)' }}>
+      {/* Right: Clean, Full-Height Edge-to-Edge Auth Panel */}
+      <div className="auth-form-panel">
+        <div className="auth-form-inner anim-enter">
+          {/* Subtle branding */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+            <div className="brand-logo" style={{ width: 32, height: 32, borderRadius: 10 }}>
+              <span className="brand-logo-dots" />
+            </div>
+            <span className="font-display" style={{ fontSize: 17, fontWeight: 600, color: 'var(--text-primary)' }}>
+              Campus Connect
+            </span>
+          </div>
+
           {(mode === 'login' || mode === 'signup') && (
-            <div style={{ display: 'flex', gap: 6, background: 'var(--bg-latte-soft)', padding: 4, borderRadius: 999, marginBottom: 22 }}>
+            <div className="seg-tabs" style={{ width: '100%', marginBottom: 22, display: 'flex' }}>
               <button
                 type="button"
-                className={`btn btn-sm ${mode === 'login' ? 'btn-primary' : 'btn-ghost'}`}
+                className={`seg-tab ${mode === 'login' ? 'active' : ''}`}
                 style={{ flex: 1 }}
                 onClick={() => { setMode('login'); setError(''); setNotice(''); }}
               >
@@ -131,7 +351,7 @@ export default function AuthPage() {
               </button>
               <button
                 type="button"
-                className={`btn btn-sm ${mode === 'signup' ? 'btn-primary' : 'btn-ghost'}`}
+                className={`seg-tab ${mode === 'signup' ? 'active' : ''}`}
                 style={{ flex: 1 }}
                 onClick={() => { setMode('signup'); setError(''); setNotice(''); }}
               >
@@ -140,20 +360,20 @@ export default function AuthPage() {
             </div>
           )}
 
-          <h2 style={{ fontSize: 26, marginBottom: 4 }}>
+          <h2 style={{ fontSize: 28, marginBottom: 6 }}>
             {mode === 'login'
-              ? 'Welcome back'
+              ? 'Welcome back! 👋'
               : mode === 'signup'
-                ? 'Reserve your seat'
+                ? 'Start your journey! ✨'
                 : mode === 'forgot'
                   ? 'Reset your password'
                   : 'Set a new password'}
           </h2>
           <p className="muted" style={{ fontSize: 14, marginBottom: 20 }}>
             {mode === 'login'
-              ? 'Step back into your active cafe groups and RSVPs.'
+              ? 'Step back into your communities, campus circles, and events.'
               : mode === 'signup'
-                ? 'Takes under 2 minutes—you can edit your vibe anytime.'
+                ? 'Create your student profile in under two minutes.'
                 : mode === 'forgot'
                   ? 'Enter your email and we will send a secure reset link.'
                   : 'Choose a strong password with at least 6 characters.'}
@@ -218,7 +438,7 @@ export default function AuthPage() {
                     <button
                       type="button"
                       onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}
-                      style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, color: 'var(--terracotta)', fontWeight: 600, cursor: 'pointer' }}
+                      style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, color: 'var(--coral-deep)', fontWeight: 600, cursor: 'pointer' }}
                     >
                       Forgot password?
                     </button>
@@ -260,25 +480,40 @@ export default function AuthPage() {
             )}
           </form>
 
+          {/* Subtle Product Feature Trio */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 20, justifyContent: 'center', fontSize: 12, color: 'var(--text-secondary)' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Compass size={13} color="var(--olive-deep)" /> Campuses
+            </span>
+            <span>·</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Users size={13} color="var(--coral-deep)" /> Connections
+            </span>
+            <span>·</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Sparkles size={13} color="var(--cyan-deep)" /> Communities
+            </span>
+          </div>
+
           {demoEnabled && backendMode !== 'supabase' && (
             <>
               <div className="divider" />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--slate)' }}>
-                  Quick local preview roles (VITE_DEMO_MODE)
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                  Quick local preview roles
                 </div>
                 <div className="grid-2" style={{ gap: 8 }}>
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => handleDemo('student')}>
-                    <Sparkles size={14} color="var(--sage)" /> Verified Student
+                    <Sparkles size={13.5} color="var(--olive-deep)" /> Verified Student
                   </button>
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => handleDemo('pending_student')}>
-                    <ShieldCheck size={14} color="var(--ochre)" /> Pending Student
+                    <ShieldCheck size={13.5} color="var(--apricot-deep)" /> Pending Student
                   </button>
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => handleDemo('event_manager')}>
-                    <CalendarCheck2 size={14} color="var(--terracotta)" /> Organizer
+                    <CalendarCheck2 size={13.5} color="var(--coral-deep)" /> Event Manager
                   </button>
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => handleDemo('admin')}>
-                    <LayoutDashboard size={14} color="var(--espresso)" /> Admin
+                    <LayoutDashboard size={13.5} color="var(--pink-deep)" /> Admin
                   </button>
                 </div>
               </div>
@@ -286,13 +521,13 @@ export default function AuthPage() {
           )}
 
           <div className="divider" />
-          <div style={{ textAlign: 'center', fontSize: 13.5, color: 'var(--slate)' }}>
-            Hosting cafe meetups?{' '}
-            <Link to="/partner" style={{ color: 'var(--terracotta)', fontWeight: 600 }}>
-              Apply as Cafe Organizer →
+          <div style={{ textAlign: 'center', fontSize: 13.5, color: 'var(--text-secondary)' }}>
+            Hosting student meetups?{' '}
+            <Link to="/partner" style={{ color: 'var(--coral-deep)', fontWeight: 600 }}>
+              Apply as Event Partner →
             </Link>
           </div>
-          <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--slate-light)', marginTop: 10, display: 'flex', justifyContent: 'center', gap: 12 }}>
+          <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-muted)', marginTop: 10, display: 'flex', justifyContent: 'center', gap: 12 }}>
             <Link to="/privacy">Privacy</Link>
             <span>·</span>
             <Link to="/terms">Terms</Link>
