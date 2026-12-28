@@ -79,6 +79,14 @@ def _norm_set(values) -> Set[str]:
     return {str(v).strip().lower() for v in values if str(v).strip()}
 
 
+def _split_csv(value) -> Set[str]:
+    if not value:
+        return set()
+    if isinstance(value, (list, tuple, set)):
+        return _norm_set(value)
+    return {part.strip().lower() for part in str(value).split(",") if part.strip()}
+
+
 def _gender_compatible(a: dict, b: dict) -> Tuple[bool, float]:
     pref_a = a.get("preferred_match_mix") or "open_to_all"
     pref_b = b.get("preferred_match_mix") or "open_to_all"
@@ -146,9 +154,13 @@ def pair_score(a: dict, b: dict, blocked_pairs: Set[Tuple[str, str]]) -> Tuple[f
     # Cafe vibe, drink & budget (max 12)
     if a.get("cafe_vibe") and a.get("cafe_vibe") == b.get("cafe_vibe"):
         score += 5.0
-    if a.get("drink_preference") and a.get("drink_preference") == b.get("drink_preference"):
+    drinks_a = _split_csv(a.get("drink_preference"))
+    drinks_b = _split_csv(b.get("drink_preference"))
+    if drinks_a and drinks_b and (drinks_a & drinks_b):
         score += 3.0
-    if a.get("budget_band") and a.get("budget_band") == b.get("budget_band"):
+    budgets_a = _split_csv(a.get("budget_band"))
+    budgets_b = _split_csv(b.get("budget_band"))
+    if budgets_a and budgets_b and (budgets_a & budgets_b or "any" in budgets_a or "any" in budgets_b):
         score += 4.0
 
     return round(min(100.0, score), 2), reasons
@@ -178,8 +190,9 @@ def _group_summary(members: List[dict]) -> Tuple[float, str, str, str, str]:
             timing_counts[m["energy_timing"]] += 1
         if m.get("cafe_vibe"):
             vibe_counts[m["cafe_vibe"]] += 1
-        if m.get("budget_band"):
-            budget_counts[m["budget_band"]] += 1
+        for b in _split_csv(m.get("budget_band")):
+            if b in ("150-300", "300-500", "500+"):
+                budget_counts[b] += 1
 
     top_interests = [k for k, v in interest_counts.most_common(3) if v >= 2]
     if not top_interests:

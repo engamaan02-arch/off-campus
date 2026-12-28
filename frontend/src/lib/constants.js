@@ -512,6 +512,28 @@ export const COMMUNITY_CIRCLES = [
 
 export const labelFor = (list, value) => list.find((item) => item.value === value)?.label || value || '—';
 
+export function parseMultiPref(value, fallback = []) {
+  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
+  if (!value) return [...fallback];
+  return String(value)
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+export function formatMultiPref(list, value) {
+  const items = parseMultiPref(value);
+  if (items.length === 0) return '—';
+  return items.map((v) => list.find((item) => item.value === v)?.label || v).join(', ');
+}
+
+export function formatGroupSize(size) {
+  const n = Number(size);
+  if (n === 0) return 'Any size';
+  if (n === 6) return '6 students';
+  return '4 students';
+}
+
 export function formatEventDate(iso) {
   if (!iso) return 'TBD';
   try {

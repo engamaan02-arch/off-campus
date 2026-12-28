@@ -192,7 +192,23 @@ def run_smoke_tests() -> None:
         finally:
             app_mod.IS_PRODUCTION = old_prod
 
-    print("ALL 16 SECURITY & SMOKE TESTS PASSED")
+        # 17. Multi-select drink/budget + custom values + preferred_group_size=0 (Any size)
+        r_pref = client.patch(
+            "/api/profile",
+            headers=student_headers,
+            json={
+                "drink_preference": "coffee, matcha, Hot chocolate",
+                "budget_band": "150-300, Any budget",
+                "preferred_group_size": 0,
+            },
+        )
+        assert r_pref.status_code == 200
+        pu = r_pref.get_json()["user"]
+        assert pu["drink_preference"] == "coffee, matcha, Hot chocolate"
+        assert pu["budget_band"] == "150-300, Any budget"
+        assert pu["preferred_group_size"] == 0
+
+    print("ALL 17 SECURITY & SMOKE TESTS PASSED")
 
 
 if __name__ == "__main__":

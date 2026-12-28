@@ -37,6 +37,8 @@ import {
   ICEBREAKER_PROMPTS,
   INTEREST_OPTIONS,
   formatEventDate,
+  formatGroupSize,
+  formatMultiPref,
   formatTimeShort,
   labelFor,
 } from '../lib/constants';
@@ -46,6 +48,7 @@ import CampusMatchModal from '../components/CampusMatchModal';
 import CollegeSelect from '../components/CollegeSelect';
 import IdPreview from '../components/IdPreview';
 import Modal from '../components/Modal';
+import MultiPrefChips from '../components/MultiPrefChips';
 import QrPass from '../components/QrPass';
 import SearchableSelect from '../components/SearchableSelect';
 import { DashboardSkeleton } from '../components/Skeleton';
@@ -166,7 +169,7 @@ export default function StudentDashboard() {
         cafe_vibe: user.cafe_vibe || 'quiet_corner',
         conversation_style: user.conversation_style || 'deep_talks',
         energy_timing: user.energy_timing || 'evening_chai',
-        preferred_group_size: user.preferred_group_size || 4,
+        preferred_group_size: user.preferred_group_size ?? 4,
         cross_college_diversity: user.cross_college_diversity !== false,
         interests: user.interests || [],
       });
@@ -479,7 +482,7 @@ export default function StudentDashboard() {
                 </h1>
                 <p className="muted" style={{ marginTop: 8, fontSize: 15 }}>
                   {user?.college_name || 'Set your college'} · {user?.city_area || 'Pune'} ·{' '}
-                  {labelFor(DRINK_OPTIONS, user?.drink_preference)} lover
+                  {formatMultiPref(DRINK_OPTIONS, user?.drink_preference)}
                 </p>
               </div>
 
@@ -1303,23 +1306,46 @@ export default function StudentDashboard() {
               <textarea className="textarea" value={profileForm.bio} onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })} />
             </div>
 
-            <div className="grid-3">
+            <div className="grid-2">
               <div className="field">
-                <label>Drink preference</label>
-                <select className="select" value={profileForm.drink_preference} onChange={(e) => setProfileForm({ ...profileForm, drink_preference: e.target.value })}>
-                  {DRINK_OPTIONS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-                </select>
+                <label>Drink preference <span className="muted" style={{ fontWeight: 400 }}>(multi-select)</span></label>
+                <MultiPrefChips
+                  options={DRINK_OPTIONS}
+                  value={profileForm.drink_preference}
+                  onChange={(val) => setProfileForm({ ...profileForm, drink_preference: val })}
+                  customPlaceholder="Add custom drink (e.g. Hot chocolate, Mocktail)"
+                  otherLabel="Other"
+                />
               </div>
               <div className="field">
-                <label>Budget band</label>
-                <select className="select" value={profileForm.budget_band} onChange={(e) => setProfileForm({ ...profileForm, budget_band: e.target.value })}>
-                  {BUDGET_OPTIONS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
-                </select>
+                <label>Budget band <span className="muted" style={{ fontWeight: 400 }}>(multi-select)</span></label>
+                <MultiPrefChips
+                  options={BUDGET_OPTIONS}
+                  value={profileForm.budget_band}
+                  onChange={(val) => setProfileForm({ ...profileForm, budget_band: val })}
+                  customPlaceholder="Add custom budget (e.g. ₹100–₹200, Any budget)"
+                  otherLabel="Other"
+                />
               </div>
+            </div>
+
+            <div className="grid-2">
               <div className="field">
                 <label>Cafe vibe</label>
                 <select className="select" value={profileForm.cafe_vibe} onChange={(e) => setProfileForm({ ...profileForm, cafe_vibe: e.target.value })}>
                   {CAFE_VIBE_OPTIONS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>Preferred table size</label>
+                <select
+                  className="select"
+                  value={Number(profileForm.preferred_group_size)}
+                  onChange={(e) => setProfileForm({ ...profileForm, preferred_group_size: Number(e.target.value) })}
+                >
+                  <option value={4}>4 students (Intimate corner)</option>
+                  <option value={6}>6 students (Lively circle)</option>
+                  <option value={0}>Any size works ({formatGroupSize(0)})</option>
                 </select>
               </div>
             </div>

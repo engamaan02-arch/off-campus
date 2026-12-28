@@ -778,6 +778,16 @@ class OffCampusStore:
             clean["display_name"] = clean["display_name"].strip()[:80]
         if isinstance(clean.get("college_name"), str):
             clean["college_name"] = clean["college_name"].strip()[:160]
+        if isinstance(clean.get("drink_preference"), str):
+            clean["drink_preference"] = clean["drink_preference"].strip()[:240]
+        if isinstance(clean.get("budget_band"), str):
+            clean["budget_band"] = clean["budget_band"].strip()[:160]
+        if "preferred_group_size" in clean:
+            try:
+                gs = int(clean["preferred_group_size"])
+                clean["preferred_group_size"] = gs if gs in (0, 4, 6) else 4
+            except (TypeError, ValueError):
+                clean["preferred_group_size"] = 4
         if not clean:
             return self.get_profile(user_id)
         if self.use_supabase:
@@ -1054,6 +1064,16 @@ class OffCampusStore:
             clean["display_name"] = clean["display_name"].strip()[:80]
         if isinstance(clean.get("college_name"), str):
             clean["college_name"] = clean["college_name"].strip()[:160]
+        if isinstance(clean.get("drink_preference"), str):
+            clean["drink_preference"] = clean["drink_preference"].strip()[:240]
+        if isinstance(clean.get("budget_band"), str):
+            clean["budget_band"] = clean["budget_band"].strip()[:160]
+        if "preferred_group_size" in clean:
+            try:
+                gs = int(clean["preferred_group_size"])
+                clean["preferred_group_size"] = gs if gs in (0, 4, 6) else 4
+            except (TypeError, ValueError):
+                clean["preferred_group_size"] = 4
         if not clean:
             return None
         clean["updated_at"] = utcnow_iso()

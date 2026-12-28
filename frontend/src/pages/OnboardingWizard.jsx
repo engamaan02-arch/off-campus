@@ -25,10 +25,13 @@ import {
   LANGUAGE_OPTIONS,
   MATCH_MIX_OPTIONS,
   SOCIAL_SCALE_LABELS,
+  formatGroupSize,
+  formatMultiPref,
   labelFor,
 } from '../lib/constants';
 import Avatar from '../components/Avatar';
 import CollegeSelect from '../components/CollegeSelect';
+import MultiPrefChips from '../components/MultiPrefChips';
 import SearchableSelect from '../components/SearchableSelect';
 import StatusBadge from '../components/StatusBadge';
 
@@ -69,7 +72,7 @@ export default function OnboardingWizard() {
     drink_preference: user?.drink_preference || 'coffee',
     budget_band: user?.budget_band || '300-500',
     cafe_vibe: user?.cafe_vibe || 'quiet_corner',
-    preferred_group_size: user?.preferred_group_size || 4,
+    preferred_group_size: user?.preferred_group_size ?? 4,
     cross_college_diversity: user?.cross_college_diversity !== false,
   });
 
@@ -122,7 +125,12 @@ export default function OnboardingWizard() {
         ...form,
         graduation_year: Number(form.graduation_year) || 2027,
         social_scale: Number(form.social_scale) || 3,
-        preferred_group_size: Number(form.preferred_group_size) === 6 ? 6 : 4,
+        preferred_group_size:
+          Number(form.preferred_group_size) === 6
+            ? 6
+            : Number(form.preferred_group_size) === 0
+              ? 0
+              : 4,
         onboarding_completed: true,
       });
       setUser(res.user);
@@ -507,35 +515,25 @@ export default function OnboardingWizard() {
 
               <div className="grid-2">
                 <div className="field">
-                  <label>Drink preference</label>
-                  <div className="chip-group">
-                    {DRINK_OPTIONS.map((d) => (
-                      <button
-                        type="button"
-                        key={d.value}
-                        className={`chip ${form.drink_preference === d.value ? 'selected' : ''}`}
-                        onClick={() => set('drink_preference', d.value)}
-                      >
-                        {d.label}
-                      </button>
-                    ))}
-                  </div>
+                  <label>Drink preference <span className="muted" style={{ fontWeight: 400 }}>(multi-select)</span></label>
+                  <MultiPrefChips
+                    options={DRINK_OPTIONS}
+                    value={form.drink_preference}
+                    onChange={(val) => set('drink_preference', val)}
+                    customPlaceholder="Add custom drink (e.g. Hot chocolate, Mocktail)"
+                    otherLabel="Other"
+                  />
                 </div>
 
                 <div className="field">
-                  <label>Budget band (per meetup)</label>
-                  <div className="chip-group">
-                    {BUDGET_OPTIONS.map((b) => (
-                      <button
-                        type="button"
-                        key={b.value}
-                        className={`chip ${form.budget_band === b.value ? 'selected' : ''}`}
-                        onClick={() => set('budget_band', b.value)}
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
+                  <label>Budget band (per meetup) <span className="muted" style={{ fontWeight: 400 }}>(multi-select)</span></label>
+                  <MultiPrefChips
+                    options={BUDGET_OPTIONS}
+                    value={form.budget_band}
+                    onChange={(val) => set('budget_band', val)}
+                    customPlaceholder="Add custom budget (e.g. ₹100–₹200, Any budget)"
+                    otherLabel="Other"
+                  />
                 </div>
               </div>
 
@@ -566,24 +564,28 @@ export default function OnboardingWizard() {
 
                 <div className="field">
                   <label>Preferred table size</label>
-                  <div className="grid-2" style={{ gap: 10 }}>
-                    {[4, 6].map((sz) => (
+                  <div className="grid-3" style={{ gap: 10 }}>
+                    {[
+                      { value: 4, head: '4', sub: 'Intimate corner' },
+                      { value: 6, head: '6', sub: 'Lively circle' },
+                      { value: 0, head: 'Any', sub: 'Any size works' },
+                    ].map((opt) => (
                       <button
                         type="button"
-                        key={sz}
-                        onClick={() => set('preferred_group_size', sz)}
+                        key={opt.value}
+                        onClick={() => set('preferred_group_size', opt.value)}
                         className="card-soft"
                         style={{
                           textAlign: 'center',
                           cursor: 'pointer',
-                          padding: 18,
-                          borderColor: form.preferred_group_size === sz ? 'var(--espresso)' : 'var(--border)',
-                          background: form.preferred_group_size === sz ? 'var(--espresso)' : 'var(--bg-surface)',
-                          color: form.preferred_group_size === sz ? '#fdf9f3' : 'var(--ink)',
+                          padding: '16px 10px',
+                          borderColor: Number(form.preferred_group_size) === opt.value ? 'var(--espresso)' : 'var(--border)',
+                          background: Number(form.preferred_group_size) === opt.value ? 'var(--espresso)' : 'var(--bg-surface)',
+                          color: Number(form.preferred_group_size) === opt.value ? '#fdf9f3' : 'var(--ink)',
                         }}
                       >
-                        <div className="font-display" style={{ fontSize: 28, color: 'inherit' }}>{sz}</div>
-                        <div style={{ fontSize: 12, opacity: 0.8 }}>{sz === 4 ? 'Intimate corner' : 'Lively circle'}</div>
+                        <div className="font-display" style={{ fontSize: 26, color: 'inherit' }}>{opt.head}</div>
+                        <div style={{ fontSize: 11.5, opacity: 0.8 }}>{opt.sub}</div>
                       </button>
                     ))}
                   </div>
@@ -650,14 +652,14 @@ export default function OnboardingWizard() {
                   <div className="card" style={{ padding: 12 }}>
                     <div className="muted" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Cafe Order</div>
                     <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 3 }}>
-                      {labelFor(DRINK_OPTIONS, form.drink_preference)} · ₹{form.budget_band}
+                      {formatMultiPref(DRINK_OPTIONS, form.drink_preference)} · {formatMultiPref(BUDGET_OPTIONS, form.budget_band)}
                     </div>
                     <div className="muted" style={{ fontSize: 12 }}>{labelFor(CAFE_VIBE_OPTIONS, form.cafe_vibe)}</div>
                   </div>
                   <div className="card" style={{ padding: 12 }}>
                     <div className="muted" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Table Preference</div>
                     <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 3 }}>
-                      {form.preferred_group_size} students · {labelFor(ENERGY_TIMINGS, form.energy_timing)}
+                      {formatGroupSize(form.preferred_group_size)} · {labelFor(ENERGY_TIMINGS, form.energy_timing)}
                     </div>
                     <div className="muted" style={{ fontSize: 12 }}>
                       {form.cross_college_diversity ? 'Cross-college diversity ON' : 'Diversity optional'}

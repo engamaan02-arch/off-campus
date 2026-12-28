@@ -38,13 +38,11 @@ create table if not exists public.profiles (
 
   -- Interests & Cafe Preferences
   interests text[] not null default array[]::text[],
-  drink_preference text not null default 'coffee'
-    check (drink_preference in ('coffee', 'tea', 'matcha', 'cold_brew')),
-  budget_band text not null default '300-500'
-    check (budget_band in ('150-300', '300-500', '500+')),
+  drink_preference text not null default 'coffee',
+  budget_band text not null default '300-500',
   cafe_vibe text not null default 'quiet_corner'
     check (cafe_vibe in ('quiet_corner', 'lively_cafe')),
-  preferred_group_size integer not null default 4 check (preferred_group_size in (4, 6)),
+  preferred_group_size integer not null default 4 check (preferred_group_size in (0, 4, 6)),
   cross_college_diversity boolean not null default true,
 
   -- Onboarding & Verification Summary
