@@ -550,6 +550,41 @@ def get_live_campuses():
     return jsonify({"campuses": store.list_active_campuses()})
 
 
+@app.get("/api/communities")
+@require_auth
+def get_communities():
+    return jsonify({"communities": store.list_communities(viewer_id=g.user["id"])})
+
+
+@app.post("/api/communities")
+@require_auth
+@rate_limit(10, 300, "create_community")
+def create_community():
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if len(name) < 2 or len(name) > 120:
+        return jsonify({"error": "Community name must be between 2 and 120 characters."}), 400
+    description = (data.get("description") or "").strip()
+    if len(description) > 500:
+        return jsonify({"error": "Description must be 500 characters or fewer."}), 400
+    comm, err = store.create_community({**data, "name": name, "description": description}, g.user)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify({"community": comm}), 201
+
+
+@app.post("/api/communities/<community_id>/membership")
+@require_auth
+@rate_limit(30, 60, "community_membership")
+def toggle_community_membership(community_id: str):
+    data = request.get_json(silent=True) or {}
+    action = (data.get("action") or "join").strip().lower()
+    ok, err = store.set_community_membership(community_id, g.user["id"], action=action)
+    if not ok:
+        return jsonify({"error": err or "Could not update membership."}), 404 if err == "Community not found." else 400
+    return jsonify({"ok": True, "action": action})
+
+
 @app.get("/api/groups/<group_id>/messages")
 @require_auth
 def get_messages(group_id: str):

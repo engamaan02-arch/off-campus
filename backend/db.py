@@ -422,6 +422,25 @@ class OffCampusStore:
                   details TEXT NOT NULL DEFAULT '{}',
                   created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS communities (
+                  id TEXT PRIMARY KEY,
+                  name TEXT NOT NULL,
+                  category TEXT NOT NULL DEFAULT 'Culture & Arts',
+                  description TEXT NOT NULL DEFAULT '',
+                  cadence TEXT NOT NULL DEFAULT '',
+                  tags TEXT NOT NULL DEFAULT '[]',
+                  created_by TEXT,
+                  created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS community_members (
+                  id TEXT PRIMARY KEY,
+                  community_id TEXT NOT NULL,
+                  user_id TEXT NOT NULL,
+                  joined_at TEXT NOT NULL,
+                  UNIQUE(community_id, user_id)
+                );
                 """
             )
             # Lightweight migrations for existing local SQLite DBs
@@ -879,6 +898,150 @@ class OffCampusStore:
                 }
             )
         return out
+
+    # ------------------------------------------------------------------
+    # User-Created Communities
+    # ------------------------------------------------------------------
+    def list_communities(self, viewer_id: Optional[str] = None) -> List[dict]:
+        profiles_by_id = {p["id"]: p for p in self.list_profiles()}
+        if self.use_supabase:
+            try:
+                comms = self.supa.rest_select("communities", {"select": "*", "order": "created_at.desc"})
+                members = self.supa.rest_select("community_members", {"select": "community_id,user_id"})
+            except Exception:
+                # Gracefully return empty if new communities migration isn't applied yet in Supabase
+                return []
+        else:
+            with self._conn() as conn:
+                comms = [dict(r) for r in conn.execute("SELECT * FROM communities ORDER BY created_at DESC").fetchall()]
+                members = [dict(r) for r in conn.execute("SELECT community_id, user_id FROM community_members").fetchall()]
+
+        mem_map: Dict[str, List[str]] = {}
+        for m in members:
+            mem_map.setdefault(m["community_id"], []).append(m["user_id"])
+
+        out: List[dict] = []
+        for c in comms:
+            tags = c.get("tags")
+            if isinstance(tags, str):
+                try:
+                    tags = json.loads(tags)
+                except Exception:
+                    tags = []
+            uids = mem_map.get(c["id"], [])
+            creator = profiles_by_id.get(c.get("created_by") or "", {})
+            preview_names = [
+                (profiles_by_id.get(uid) or {}).get("display_name")
+                or (profiles_by_id.get(uid) or {}).get("full_name")
+                or "Member"
+                for uid in uids[:4]
+            ]
+            out.append(
+                {
+                    "id": c["id"],
+                    "name": c["name"],
+                    "category": c.get("category") or "Other",
+                    "description": c.get("description") or "",
+                    "cadence": c.get("cadence") or "",
+                    "tags": tags if isinstance(tags, list) else [],
+                    "created_by": c.get("created_by"),
+                    "creator_name": creator.get("display_name") or creator.get("full_name") or "Student",
+                    "creator_college": creator.get("college_name") or "",
+                    "member_count": len(uids),
+                    "members_preview": preview_names,
+                    "joined": bool(viewer_id and viewer_id in uids),
+                    "created_at": c.get("created_at"),
+                }
+            )
+        return out
+
+    def create_community(self, payload: dict, creator: dict) -> Tuple[Optional[dict], Optional[str]]:
+        cid = str(uuid.uuid4())
+        now = utcnow_iso()
+        allowed_cats = {"Tech & Startups", "Culture & Arts", "Creative", "Wellness & Play", "Academics", "Other"}
+        category = payload.get("category") if payload.get("category") in allowed_cats else "Other"
+        raw_tags = payload.get("tags") or []
+        if isinstance(raw_tags, str):
+            raw_tags = [t.strip() for t in raw_tags.split(",") if t.strip()]
+        tags = [str(t).strip()[:32] for t in raw_tags if str(t).strip()][:8]
+        rec = {
+            "id": cid,
+            "name": payload["name"].strip()[:120],
+            "category": category,
+            "description": (payload.get("description") or "").strip()[:500],
+            "cadence": (payload.get("cadence") or "").strip()[:80],
+            "tags": tags,
+            "created_by": creator["id"],
+            "created_at": now,
+        }
+        mem_rec = {
+            "id": str(uuid.uuid4()),
+            "community_id": cid,
+            "user_id": creator["id"],
+            "joined_at": now,
+        }
+        if self.use_supabase:
+            try:
+                rows = self.supa.rest_insert("communities", rec)
+                self.supa.rest_insert("community_members", mem_rec)
+                created = rows[0] if rows else rec
+            except Exception:
+                return None, "Communities tables are not initialized in Supabase yet. Run the SQL patch first."
+        else:
+            with self._conn() as conn:
+                conn.execute(
+                    """INSERT INTO communities (id, name, category, description, cadence, tags, created_by, created_at)
+                       VALUES (?,?,?,?,?,?,?,?)""",
+                    (rec["id"], rec["name"], rec["category"], rec["description"], rec["cadence"], json.dumps(rec["tags"]), rec["created_by"], rec["created_at"]),
+                )
+                conn.execute(
+                    "INSERT OR IGNORE INTO community_members (id, community_id, user_id, joined_at) VALUES (?,?,?,?)",
+                    (mem_rec["id"], mem_rec["community_id"], mem_rec["user_id"], mem_rec["joined_at"]),
+                )
+                conn.commit()
+            created = rec
+        return {
+            **created,
+            "creator_name": creator.get("display_name") or creator.get("full_name") or "Student",
+            "creator_college": creator.get("college_name") or "",
+            "member_count": 1,
+            "members_preview": [creator.get("display_name") or creator.get("full_name") or "Member"],
+            "joined": True,
+        }, None
+
+    def set_community_membership(self, community_id: str, user_id: str, action: str = "join") -> Tuple[bool, Optional[str]]:
+        if action not in ("join", "leave"):
+            return False, "Action must be 'join' or 'leave'."
+        if self.use_supabase:
+            try:
+                exists = self.supa.rest_select("communities", {"id": f"eq.{community_id}", "select": "id"})
+                if not exists:
+                    return False, "Community not found."
+                if action == "leave":
+                    self.supa.rest_delete("community_members", {"community_id": f"eq.{community_id}", "user_id": f"eq.{user_id}"})
+                    return True, None
+                existing_m = self.supa.rest_select("community_members", {"community_id": f"eq.{community_id}", "user_id": f"eq.{user_id}", "select": "id"})
+                if not existing_m:
+                    self.supa.rest_insert(
+                        "community_members",
+                        {"id": str(uuid.uuid4()), "community_id": community_id, "user_id": user_id, "joined_at": utcnow_iso()},
+                    )
+                return True, None
+            except Exception:
+                return False, "Could not update membership."
+        with self._conn() as conn:
+            exists = conn.execute("SELECT id FROM communities WHERE id = ?", (community_id,)).fetchone()
+            if not exists:
+                return False, "Community not found."
+            if action == "leave":
+                conn.execute("DELETE FROM community_members WHERE community_id = ? AND user_id = ?", (community_id, user_id))
+            else:
+                conn.execute(
+                    "INSERT OR IGNORE INTO community_members (id, community_id, user_id, joined_at) VALUES (?,?,?,?)",
+                    (str(uuid.uuid4()), community_id, user_id, utcnow_iso()),
+                )
+            conn.commit()
+        return True, None
 
     # ------------------------------------------------------------------
     # ID Verification & Signed URL Storage

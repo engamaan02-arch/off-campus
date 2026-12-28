@@ -340,6 +340,33 @@ create table if not exists public.audit_logs (
 create index if not exists idx_audit_logs_created on public.audit_logs(created_at desc);
 create index if not exists idx_audit_logs_action on public.audit_logs(action);
 
+-- ----------------------------------------------------------------------------
+-- 12. COMMUNITIES (User-created cross-campus interest circles)
+-- ----------------------------------------------------------------------------
+create table if not exists public.communities (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text not null default 'Culture & Arts'
+    check (category in ('Tech & Startups', 'Culture & Arts', 'Creative', 'Wellness & Play', 'Academics', 'Other')),
+  description text not null default '',
+  cadence text not null default '',
+  tags text[] not null default array[]::text[],
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.community_members (
+  id uuid primary key default gen_random_uuid(),
+  community_id uuid not null references public.communities(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  unique (community_id, user_id)
+);
+
+create index if not exists idx_communities_created on public.communities(created_at desc);
+create index if not exists idx_community_members_comm on public.community_members(community_id);
+create index if not exists idx_community_members_user on public.community_members(user_id);
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (RLS) GUIDANCE & POLICIES
 -- Note: The Flask backend uses the Supabase SERVICE_ROLE_KEY server-side and
@@ -359,6 +386,8 @@ alter table public.user_blocks enable row level security;
 alter table public.cafe_applications enable row level security;
 alter table public.admin_invites enable row level security;
 alter table public.audit_logs enable row level security;
+alter table public.communities enable row level security;
+alter table public.community_members enable row level security;
 
 -- Helper function to check active role without recursive RLS reads
 create or replace function public.current_user_role()
@@ -554,6 +583,34 @@ create policy "audit_logs_admin_read" on public.audit_logs
 drop policy if exists "audit_logs_admin_insert" on public.audit_logs;
 create policy "audit_logs_admin_insert" on public.audit_logs
   for insert with check (public.current_user_role() = 'admin');
+
+-- Communities: authenticated users read, create own, and manage own membership
+drop policy if exists "communities_select_auth" on public.communities;
+create policy "communities_select_auth" on public.communities
+  for select to authenticated using (true);
+
+drop policy if exists "communities_insert_own" on public.communities;
+create policy "communities_insert_own" on public.communities
+  for insert to authenticated
+  with check (created_by = auth.uid() and char_length(name) between 2 and 120);
+
+drop policy if exists "communities_delete_own_or_admin" on public.communities;
+create policy "communities_delete_own_or_admin" on public.communities
+  for delete to authenticated
+  using (created_by = auth.uid() or public.current_user_role() = 'admin');
+
+drop policy if exists "community_members_select_auth" on public.community_members;
+create policy "community_members_select_auth" on public.community_members
+  for select to authenticated using (true);
+
+drop policy if exists "community_members_insert_own" on public.community_members;
+create policy "community_members_insert_own" on public.community_members
+  for insert to authenticated with check (user_id = auth.uid());
+
+drop policy if exists "community_members_delete_own" on public.community_members;
+create policy "community_members_delete_own" on public.community_members
+  for delete to authenticated
+  using (user_id = auth.uid() or public.current_user_role() = 'admin');
 
 -- Least-privilege SQL grants (defense in depth alongside RLS)
 grant usage on schema public to anon, authenticated, service_role;

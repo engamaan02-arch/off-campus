@@ -72,6 +72,7 @@ export default function StudentDashboard() {
   const [events, setEvents] = useState([]);
   const [groups, setGroups] = useState([]);
   const [campuses, setCampuses] = useState([]);
+  const [communities, setCommunities] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -81,8 +82,15 @@ export default function StudentDashboard() {
   // Discovery states (communities, campuses, people, events filters)
   const [communitySearch, setCommunitySearch] = useState('');
   const [communityCat, setCommunityCat] = useState('All');
-  const [joinedCommunities, setJoinedCommunities] = useState([]);
   const [activeCommunity, setActiveCommunity] = useState(null);
+  const [createCommOpen, setCreateCommOpen] = useState(false);
+  const [commForm, setCommForm] = useState({
+    name: '',
+    category: 'Culture & Arts',
+    description: '',
+    cadence: '',
+    tags: '',
+  });
 
   const [campusSearch, setCampusSearch] = useState('');
   const [activeCampus, setActiveCampus] = useState(null);
@@ -135,10 +143,11 @@ export default function StudentDashboard() {
 
   const loadData = useCallback(async () => {
     try {
-      const [evRes, grRes, cpRes] = await Promise.all([
+      const [evRes, grRes, cpRes, cmRes] = await Promise.all([
         api.events(),
         api.groups(),
         api.campuses().catch(() => ({ campuses: [] })),
+        api.communities().catch(() => ({ communities: [] })),
       ]);
       setEvents(evRes.events || []);
       const grList = grRes.groups || [];
@@ -147,6 +156,12 @@ export default function StudentDashboard() {
         (cpRes.campuses || []).map((c, idx) => ({
           ...c,
           image: CAMPUS_BANNERS[idx % CAMPUS_BANNERS.length],
+        }))
+      );
+      setCommunities(
+        (cmRes.communities || []).map((c, idx) => ({
+          ...c,
+          image: CAMPUS_BANNERS[(idx + 1) % CAMPUS_BANNERS.length],
         }))
       );
       setSelectedGroupId((prev) => {
@@ -237,8 +252,23 @@ export default function StudentDashboard() {
     return Array.from(map.values());
   }, [groups, user?.id]);
 
-  // Communities launch automatically once student traffic & real groups grow
-  const filteredCommunities = [];
+  const joinedCommunities = useMemo(
+    () => communities.filter((c) => c.joined).map((c) => c.id),
+    [communities]
+  );
+
+  const filteredCommunities = useMemo(() => {
+    const q = communitySearch.trim().toLowerCase();
+    return communities.filter((c) => {
+      const matchCat = communityCat === 'All' || c.category === communityCat;
+      const matchQ =
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        (c.description || '').toLowerCase().includes(q) ||
+        (c.tags || []).some((t) => t.toLowerCase().includes(q));
+      return matchCat && matchQ;
+    });
+  }, [communities, communitySearch, communityCat]);
 
   const filteredCampuses = useMemo(() => {
     const q = campusSearch.trim().toLowerCase();
@@ -265,12 +295,39 @@ export default function StudentDashboard() {
     });
   }, [events, eventSearch, eventVibeFilter]);
 
-  const toggleJoinCommunity = (circle) => {
-    setJoinedCommunities((prev) => {
-      const exists = prev.includes(circle.id);
-      notify(exists ? `Left ${circle.name}.` : `Joined ${circle.name}!`, exists ? 'ochre' : 'sage');
-      return exists ? prev.filter((id) => id !== circle.id) : [...prev, circle.id];
-    });
+  const toggleJoinCommunity = async (circle) => {
+    const action = circle.joined ? 'leave' : 'join';
+    try {
+      await api.toggleCommunityMembership(circle.id, action);
+      await loadData();
+      setActiveCommunity((prev) => (prev?.id === circle.id ? { ...prev, joined: action === 'join' } : prev));
+      notify(action === 'leave' ? `Left ${circle.name}.` : `Joined ${circle.name}!`, action === 'leave' ? 'ochre' : 'sage');
+    } catch (err) {
+      notify(err.message || 'Could not update community membership.', 'clay');
+    }
+  };
+
+  const handleCreateCommunity = async (e) => {
+    e.preventDefault();
+    if (!commForm.name.trim()) return;
+    setBusy(true);
+    try {
+      await api.createCommunity({
+        name: commForm.name.trim(),
+        category: commForm.category,
+        description: commForm.description.trim(),
+        cadence: commForm.cadence.trim(),
+        tags: commForm.tags,
+      });
+      setCommForm({ name: '', category: 'Culture & Arts', description: '', cadence: '', tags: '' });
+      setCreateCommOpen(false);
+      await loadData();
+      notify('Community created! Students across campuses can join now.', 'sage');
+    } catch (err) {
+      notify(err.message || 'Could not create community.', 'clay');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const toggleConnectPeer = (peer) => {
@@ -542,7 +599,9 @@ export default function StudentDashboard() {
               </div>
               <div className="stat-num">{joinedCommunities.length}</div>
               <p className="muted" style={{ fontSize: 13.5 }}>
-                {COMMUNITY_CIRCLES.length} curated interest circles to explore.
+                {communities.length === 0
+                  ? 'Create the first student circle.'
+                  : `${communities.length} student-led ${communities.length === 1 ? 'community' : 'communities'} live.`}
               </p>
             </div>
           </div>
@@ -671,20 +730,25 @@ export default function StudentDashboard() {
               <h1 style={{ fontSize: 34, marginTop: 4 }}>Communities</h1>
               <p className="muted">Join small cross-campus groups built around shared hobbies, discussions, and weekend meetups.</p>
             </div>
-            <div style={{ position: 'relative', minWidth: 240 }}>
-              <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12, top: 12 }} />
-              <input
-                className="input"
-                style={{ paddingLeft: 36 }}
-                placeholder="Search circles or tags…"
-                value={communitySearch}
-                onChange={(e) => setCommunitySearch(e.target.value)}
-              />
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ position: 'relative', minWidth: 220 }}>
+                <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12, top: 12 }} />
+                <input
+                  className="input"
+                  style={{ paddingLeft: 36 }}
+                  placeholder="Search circles or tags…"
+                  value={communitySearch}
+                  onChange={(e) => setCommunitySearch(e.target.value)}
+                />
+              </div>
+              <button className="btn btn-primary btn-sm" onClick={() => setCreateCommOpen(true)}>
+                <Sparkles size={15} /> Create community
+              </button>
             </div>
           </div>
 
           <div className="seg-tabs">
-            {['All', 'Tech & Startups', 'Culture & Arts', 'Creative', 'Wellness & Play'].map((cat) => (
+            {['All', 'Tech & Startups', 'Culture & Arts', 'Creative', 'Wellness & Play', 'Academics', 'Other'].map((cat) => (
               <button key={cat} className={`seg-tab ${communityCat === cat ? 'active' : ''}`} onClick={() => setCommunityCat(cat)}>
                 {cat}
               </button>
@@ -696,13 +760,15 @@ export default function StudentDashboard() {
               <div style={{ width: 54, height: 54, borderRadius: 16, background: 'var(--pink-soft)', display: 'grid', placeItems: 'center' }}>
                 <Sparkles size={24} color="var(--pink-deep)" />
               </div>
-              <h3 style={{ fontSize: 24 }}>No live communities yet</h3>
+              <h3 style={{ fontSize: 24 }}>{communities.length === 0 ? 'No communities yet — start the first one!' : 'No matching communities'}</h3>
               <p className="muted" style={{ maxWidth: 440, fontSize: 14.5 }}>
-                We keep this space authentic—no placeholder groups. As more students from Pune campuses join with shared interests, real communities will automatically appear here.
+                {communities.length === 0
+                  ? 'No pre-made dummy groups here. Create your own interest circle and students from any campus can discover and join it.'
+                  : 'Try another filter or start a new community for your interest.'}
               </p>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
-                <button className="btn btn-primary btn-sm" onClick={() => setTab('profile')}>
-                  Update my interests
+                <button className="btn btn-primary btn-sm" onClick={() => setCreateCommOpen(true)}>
+                  Create community
                 </button>
                 <button className="btn btn-secondary btn-sm" onClick={() => setTab('events')}>
                   Explore events
@@ -711,27 +777,55 @@ export default function StudentDashboard() {
             </div>
           ) : (
             <div className="grid-2">
-              {filteredCommunities.map((circle) => {
-                const joined = joinedCommunities.includes(circle.id);
-                return (
-                  <div key={circle.id} className="photo-card">
-                    <div className="photo-frame" style={{ height: 190 }}>
-                      <img src={circle.image} alt={circle.name} />
-                      <div className="photo-overlay-top">
-                        <span className="badge badge-glass">{circle.category}</span>
-                        {joined && <span className="badge" style={{ background: 'var(--olive)', color: 'var(--text-primary)' }}>Joined</span>}
-                      </div>
-                    </div>
-                    <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
-                      <div>
-                        <h3 style={{ fontSize: 23 }}>{circle.name}</h3>
-                        <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>{circle.cadence}</div>
-                      </div>
-                      <p className="muted" style={{ fontSize: 14, flex: 1 }}>{circle.description}</p>
+              {filteredCommunities.map((circle) => (
+                <div key={circle.id} className="photo-card">
+                  <div className="photo-frame" style={{ height: 190 }}>
+                    <img src={circle.image} alt={circle.name} />
+                    <div className="photo-overlay-top">
+                      <span className="badge badge-glass">{circle.category}</span>
+                      {circle.joined && <span className="badge" style={{ background: 'var(--olive)', color: 'var(--text-primary)' }}>Joined</span>}
                     </div>
                   </div>
-                );
-              })}
+                  <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
+                    <div>
+                      <h3 style={{ fontSize: 23 }}>{circle.name}</h3>
+                      <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>
+                        {circle.cadence ? `${circle.cadence} · ` : ''}
+                        {circle.member_count} {circle.member_count === 1 ? 'member' : 'members'}
+                        {circle.creator_name ? ` · Started by ${circle.creator_name}` : ''}
+                      </div>
+                    </div>
+                    <p className="muted" style={{ fontSize: 14, flex: 1 }}>
+                      {circle.description || 'Student-led cross-campus interest circle.'}
+                    </p>
+                    {(circle.tags || []).length > 0 && (
+                      <div className="chip-group">
+                        {circle.tags.map((t) => (
+                          <span key={t} className="badge badge-neutral" style={{ fontSize: 11.5 }}>{t}</span>
+                        ))}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingTop: 6 }}>
+                      <div className="avatar-stack">
+                        {(circle.members_preview || []).map((m, idx) => (
+                          <Avatar key={`${circle.id}-${idx}`} name={m} size={30} style={{ border: '2px solid #fff' }} />
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => setActiveCommunity(circle)}>
+                          Details
+                        </button>
+                        <button
+                          className={`btn btn-sm ${circle.joined ? 'btn-sage' : 'btn-primary'}`}
+                          onClick={() => toggleJoinCommunity(circle)}
+                        >
+                          {circle.joined ? 'Joined' : 'Join circle'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -1416,38 +1510,113 @@ export default function StudentDashboard() {
         </div>
       )}
 
+      {/* Create Community Modal */}
+      <Modal
+        open={createCommOpen}
+        onClose={() => setCreateCommOpen(false)}
+        title="Create a Community"
+        subtitle="Start a real cross-campus circle around something you love."
+      >
+        <form onSubmit={handleCreateCommunity} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="field">
+            <label>Community name *</label>
+            <input
+              className="input"
+              required
+              minLength={2}
+              maxLength={120}
+              placeholder="e.g. Pune Indie Film Club"
+              value={commForm.name}
+              onChange={(e) => setCommForm({ ...commForm, name: e.target.value })}
+            />
+          </div>
+          <div className="grid-2">
+            <div className="field">
+              <label>Category</label>
+              <select
+                className="select"
+                value={commForm.category}
+                onChange={(e) => setCommForm({ ...commForm, category: e.target.value })}
+              >
+                {['Tech & Startups', 'Culture & Arts', 'Creative', 'Wellness & Play', 'Academics', 'Other'].map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>Meetup rhythm (optional)</label>
+              <input
+                className="input"
+                maxLength={80}
+                placeholder="e.g. Sundays · 5:00 PM"
+                value={commForm.cadence}
+                onChange={(e) => setCommForm({ ...commForm, cadence: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="field">
+            <label>About this community</label>
+            <textarea
+              className="textarea"
+              maxLength={500}
+              placeholder="What do members talk about or do together?"
+              value={commForm.description}
+              onChange={(e) => setCommForm({ ...commForm, description: e.target.value })}
+            />
+          </div>
+          <div className="field">
+            <label>Tags (comma-separated)</label>
+            <input
+              className="input"
+              placeholder="e.g. cinema, photography, indie"
+              value={commForm.tags}
+              onChange={(e) => setCommForm({ ...commForm, tags: e.target.value })}
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setCreateCommOpen(false)}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={busy || !commForm.name.trim()}>
+              {busy ? 'Creating…' : 'Create community'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       {/* Community Detail Modal */}
       <Modal
         open={Boolean(activeCommunity)}
         onClose={() => setActiveCommunity(null)}
         title={activeCommunity?.name || ''}
-        subtitle={activeCommunity ? `${activeCommunity.category} · ${activeCommunity.cadence}` : ''}
+        subtitle={
+          activeCommunity
+            ? `${activeCommunity.category}${activeCommunity.cadence ? ` · ${activeCommunity.cadence}` : ''} · ${activeCommunity.member_count || 1} ${activeCommunity.member_count === 1 ? 'member' : 'members'}`
+            : ''
+        }
       >
         {activeCommunity && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ borderRadius: 16, overflow: 'hidden', height: 180 }}>
               <img src={activeCommunity.image} alt={activeCommunity.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             </div>
-            <p className="muted" style={{ fontSize: 14.5 }}>{activeCommunity.description}</p>
-            <div className="chip-group">
-              {activeCommunity.tags.map((t) => <span key={t} className="badge badge-cyan">{t}</span>)}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div className="eyebrow">Recent Discussions</div>
-              {activeCommunity.discussions.map((d, i) => (
-                <div key={i} className="card-soft" style={{ padding: 14 }}>
-                  <div style={{ fontSize: 14 }}>&ldquo;{d.text}&rdquo;</div>
-                  <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{d.author} · {d.college} · {d.time}</div>
-                </div>
-              ))}
+            <p className="muted" style={{ fontSize: 14.5 }}>
+              {activeCommunity.description || 'Student-led cross-campus interest circle.'}
+            </p>
+            {(activeCommunity.tags || []).length > 0 && (
+              <div className="chip-group">
+                {activeCommunity.tags.map((t) => <span key={t} className="badge badge-cyan">{t}</span>)}
+              </div>
+            )}
+            <div className="card-soft" style={{ padding: 12, fontSize: 13 }}>
+              Started by <strong>{activeCommunity.creator_name || 'Student'}</strong>
+              {activeCommunity.creator_college ? ` · ${activeCommunity.creator_college}` : ''}
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button className="btn btn-secondary" onClick={() => setActiveCommunity(null)}>Close</button>
               <button
-                className={`btn ${joinedCommunities.includes(activeCommunity.id) ? 'btn-sage' : 'btn-primary'}`}
+                className={`btn ${activeCommunity.joined ? 'btn-sage' : 'btn-primary'}`}
                 onClick={() => toggleJoinCommunity(activeCommunity)}
               >
-                {joinedCommunities.includes(activeCommunity.id) ? 'Leave circle' : 'Join circle'}
+                {activeCommunity.joined ? 'Leave circle' : 'Join circle'}
               </button>
             </div>
           </div>

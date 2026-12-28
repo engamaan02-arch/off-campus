@@ -216,7 +216,20 @@ def run_smoke_tests() -> None:
         assert "student_count" in camps[0]
         assert "email" not in camps[0]
 
-    print("ALL 18 SECURITY & SMOKE TESTS PASSED")
+        # 19. User-created communities: starts empty, create & leave/join work
+        assert client.get("/api/communities", headers=student_headers).get_json()["communities"] == []
+        r_comm = client.post(
+            "/api/communities",
+            headers=student_headers,
+            json={"name": "Pune Indie Films", "category": "Culture & Arts", "description": "Weekend cinema talks", "tags": "cinema,indie"},
+        )
+        assert r_comm.status_code == 201
+        comm = r_comm.get_json()["community"]
+        assert comm["joined"] is True and comm["member_count"] == 1
+        assert client.post(f"/api/communities/{comm['id']}/membership", headers=student_headers, json={"action": "leave"}).status_code == 200
+        assert client.get("/api/communities", headers=student_headers).get_json()["communities"][0]["member_count"] == 0
+
+    print("ALL 19 SECURITY & SMOKE TESTS PASSED")
 
 
 if __name__ == "__main__":

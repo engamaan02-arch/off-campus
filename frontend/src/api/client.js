@@ -79,6 +79,10 @@ export const api = {
 
   groups: () => request('/api/groups'),
   campuses: () => request('/api/campuses'),
+  communities: () => request('/api/communities'),
+  createCommunity: (payload) => request('/api/communities', { method: 'POST', body: payload }),
+  toggleCommunityMembership: (communityId, action = 'join') =>
+    request(`/api/communities/${communityId}/membership`, { method: 'POST', body: { action } }),
   groupMessages: (groupId) => request(`/api/groups/${groupId}/messages`),
   postMessage: (groupId, body, message_type = 'text') =>
     request(`/api/groups/${groupId}/messages`, { method: 'POST', body: { body, message_type } }),
