@@ -65,6 +65,28 @@ const CAROUSEL_SLIDES = [
 
 const SLIDE_INTERVAL_MS = 3200;
 
+function formatAuthError(rawMessage) {
+  const msg = String(rawMessage || '').trim();
+  const lower = msg.toLowerCase();
+  if (
+    lower.includes('password should contain at least one character') ||
+    lower.includes('weak_password') ||
+    lower.includes('password should be at least')
+  ) {
+    return 'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a symbol.';
+  }
+  if (lower.includes('password is known to be weak')) {
+    return 'That password is too common. Please choose a stronger password with a mix of letters, numbers, and symbols.';
+  }
+  if (lower.includes('user already registered')) {
+    return 'An account with this email already exists. Try signing in instead.';
+  }
+  if (lower.includes('invalid login credentials')) {
+    return 'Incorrect email or password. Please try again.';
+  }
+  return msg || 'Authentication failed. Please try again.';
+}
+
 export default function AuthPage() {
   const [params] = useSearchParams();
   const initialMode = ['signup', 'forgot', 'reset'].includes(params.get('mode')) ? params.get('mode') : 'login';
@@ -127,7 +149,7 @@ export default function AuthPage() {
           : await signIn(email, password);
       routeAfterAuth(profile);
     } catch (err) {
-      setError(err.message || 'Authentication failed.');
+      setError(formatAuthError(err.message));
     } finally {
       setBusy(false);
     }
@@ -376,7 +398,7 @@ export default function AuthPage() {
                 ? 'Create your student profile in under two minutes.'
                 : mode === 'forgot'
                   ? 'Enter your email and we will send a secure reset link.'
-                  : 'Choose a strong password with at least 6 characters.'}
+                  : 'Choose a strong password with uppercase, lowercase, a number, and a symbol.'}
           </p>
 
           {error && (
@@ -448,8 +470,12 @@ export default function AuthPage() {
                   className="input"
                   type="password"
                   required
-                  minLength={6}
-                  placeholder="At least 6 characters"
+                  minLength={mode === 'login' ? 6 : 8}
+                  placeholder={
+                    mode === 'login'
+                      ? 'Enter your password'
+                      : '8+ chars with uppercase, lowercase, number & symbol'
+                  }
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
