@@ -23,11 +23,11 @@ import {
   INTEREST_OPTIONS,
   LANGUAGE_OPTIONS,
   MATCH_MIX_OPTIONS,
-  PUNE_COLLEGES,
   SOCIAL_SCALE_LABELS,
   labelFor,
 } from '../lib/constants';
 import Avatar from '../components/Avatar';
+import CollegeSelect from '../components/CollegeSelect';
 import StatusBadge from '../components/StatusBadge';
 
 const STEPS = [
@@ -221,17 +221,12 @@ export default function OnboardingWizard() {
 
               <div className="grid-2">
                 <div className="field">
-                  <label>College name *</label>
-                  <input
-                    className="input"
-                    list="pune-colleges"
+                  <label>College / University *</label>
+                  <CollegeSelect
                     value={form.college_name}
-                    onChange={(e) => set('college_name', e.target.value)}
-                    placeholder="COEP Technological University"
+                    onChange={(val) => set('college_name', val)}
+                    required
                   />
-                  <datalist id="pune-colleges">
-                    {PUNE_COLLEGES.map((c) => <option key={c} value={c} />)}
-                  </datalist>
                 </div>
                 <div className="field">
                   <label>Branch / degree *</label>

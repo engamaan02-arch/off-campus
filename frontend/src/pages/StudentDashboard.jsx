@@ -42,6 +42,7 @@ import {
 import AppShell from '../components/AppShell';
 import Avatar from '../components/Avatar';
 import CampusMatchModal from '../components/CampusMatchModal';
+import CollegeSelect from '../components/CollegeSelect';
 import IdPreview from '../components/IdPreview';
 import Modal from '../components/Modal';
 import QrPass from '../components/QrPass';
@@ -1266,8 +1267,11 @@ export default function StudentDashboard() {
                 <input className="input" value={profileForm.display_name} onChange={(e) => setProfileForm({ ...profileForm, display_name: e.target.value })} />
               </div>
               <div className="field">
-                <label>College name</label>
-                <input className="input" value={profileForm.college_name} onChange={(e) => setProfileForm({ ...profileForm, college_name: e.target.value })} />
+                <label>College / University</label>
+                <CollegeSelect
+                  value={profileForm.college_name}
+                  onChange={(val) => setProfileForm({ ...profileForm, college_name: val })}
+                />
               </div>
               <div className="field">
                 <label>Branch / degree</label>

@@ -2089,6 +2089,166 @@ table.table tr:last-child td {
   }
 }
 
+/* Searchable College / University Dropdown */
+.college-select {
+  position: relative;
+  width: 100%;
+}
+
+.college-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  background: var(--bg-card);
+  width: 100%;
+}
+
+.college-select-trigger.open {
+  border-color: var(--coral);
+  box-shadow: 0 0 0 3px rgba(202, 130, 124, 0.16);
+}
+
+.college-select-trigger.placeholder .college-select-value {
+  color: var(--text-muted);
+}
+
+.college-select-value {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.college-select-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.college-select-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+
+.college-select-clear:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.college-select-chevron {
+  transition: transform 0.18s var(--ease-out);
+}
+
+.college-select-chevron.open {
+  transform: rotate(180deg);
+}
+
+.college-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: ccFadeIn 0.16s var(--ease-out);
+}
+
+.college-select-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-oat);
+}
+
+.college-select-search {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.college-select-search::placeholder {
+  color: var(--text-muted);
+}
+
+.college-select-list {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.college-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.college-select-option:hover {
+  background: var(--bg-subtle);
+}
+
+.college-select-option.selected {
+  background: var(--coral-soft);
+  color: var(--coral-deep);
+  font-weight: 600;
+}
+
+.college-select-option.other {
+  font-weight: 600;
+  color: var(--coral-deep);
+}
+
+.college-select-option.other:hover {
+  background: var(--coral-soft);
+}
+
+.college-select-empty {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.college-select-footer {
+  padding: 6px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-oat);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
