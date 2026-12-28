@@ -127,14 +127,6 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('cc_joined_communities', JSON.stringify(joinedCommunities));
-    } catch {
-      // ignore
-    }
-  }, [joinedCommunities]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem('cc_connected_peers', JSON.stringify(connectedIds));
     } catch {
       // ignore
