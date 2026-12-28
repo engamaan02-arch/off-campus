@@ -16,6 +16,7 @@ import { api } from '../api/client';
 import AppShell from '../components/AppShell';
 import IdPreview from '../components/IdPreview';
 import Modal from '../components/Modal';
+import { DashboardSkeleton } from '../components/Skeleton';
 import StatusBadge from '../components/StatusBadge';
 
 export default function AdminDashboard() {
@@ -29,6 +30,7 @@ export default function AdminDashboard() {
   const [team, setTeam] = useState({ admins: [], event_managers: [], students: [], members: [], invites: [], audit_logs: [], active_admin_count: 1 });
   const [teamFilter, setTeamFilter] = useState('all');
   const [busy, setBusy] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
   const [previewItem, setPreviewItem] = useState(null);
@@ -69,6 +71,8 @@ export default function AdminDashboard() {
       setTeam(teamData || { admins: [], event_managers: [], students: [], members: [], invites: [], audit_logs: [], active_admin_count: 1 });
     } catch (err) {
       notify(err.message || 'Could not load admin overview.', 'clay');
+    } finally {
+      setInitialLoading(false);
     }
   }, []);
 
@@ -227,7 +231,8 @@ export default function AdminDashboard() {
       )}
 
       {/* OVERVIEW */}
-      {tab === 'overview' && (
+      {initialLoading && <DashboardSkeleton cards={4} />}
+      {!initialLoading && tab === 'overview' && (
         <div key="overview" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div>
             <span className="eyebrow" style={{ color: 'var(--pink-deep)' }}>Platform overview</span>

@@ -17,6 +17,7 @@ import {
   BUDGET_OPTIONS,
   CAFE_VIBE_OPTIONS,
   CONVERSATION_STYLES,
+  DEGREE_BRANCH_OPTIONS,
   DRINK_OPTIONS,
   ENERGY_TIMINGS,
   GENDER_OPTIONS,
@@ -28,6 +29,7 @@ import {
 } from '../lib/constants';
 import Avatar from '../components/Avatar';
 import CollegeSelect from '../components/CollegeSelect';
+import SearchableSelect from '../components/SearchableSelect';
 import StatusBadge from '../components/StatusBadge';
 
 const STEPS = [
@@ -230,7 +232,16 @@ export default function OnboardingWizard() {
                 </div>
                 <div className="field">
                   <label>Branch / degree *</label>
-                  <input className="input" value={form.branch_degree} onChange={(e) => set('branch_degree', e.target.value)} placeholder="B.Tech Computer Engineering" />
+                  <SearchableSelect
+                    options={DEGREE_BRANCH_OPTIONS}
+                    value={form.branch_degree}
+                    onChange={(val) => set('branch_degree', val)}
+                    placeholder="Search your branch or degree…"
+                    searchPlaceholder="Type B.Tech, CSE, AI, BBA, Design, MBBS, LLB…"
+                    otherLabel="Other (Enter branch / degree manually)"
+                    customPlaceholder="Type your exact branch or degree"
+                    required
+                  />
                 </div>
               </div>
 

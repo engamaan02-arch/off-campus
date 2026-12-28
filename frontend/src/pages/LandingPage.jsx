@@ -14,7 +14,6 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { CAMPUS_DIRECTORY, COMMUNITY_CIRCLES, EDITORIAL_IMAGES, formatEventDate } from '../lib/constants';
 import Avatar from '../components/Avatar';
-import BrandIntro from '../components/BrandIntro';
 
 export default function LandingPage() {
   const { user } = useAuth();
@@ -36,7 +35,6 @@ export default function LandingPage() {
 
   return (
     <div style={{ minHeight: '100vh' }}>
-      <BrandIntro />
       {/* Editorial Header */}
       <header className="landing-nav">
         <Link to="/" className="brand-mark" style={{ padding: 0 }}>

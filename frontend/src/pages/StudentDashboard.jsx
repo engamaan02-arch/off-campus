@@ -30,6 +30,7 @@ import {
   CAMPUS_DIRECTORY,
   COMMUNITY_CIRCLES,
   CONVERSATION_STYLES,
+  DEGREE_BRANCH_OPTIONS,
   DRINK_OPTIONS,
   EDITORIAL_IMAGES,
   ENERGY_TIMINGS,
@@ -46,6 +47,8 @@ import CollegeSelect from '../components/CollegeSelect';
 import IdPreview from '../components/IdPreview';
 import Modal from '../components/Modal';
 import QrPass from '../components/QrPass';
+import SearchableSelect from '../components/SearchableSelect';
+import { DashboardSkeleton } from '../components/Skeleton';
 import StatusBadge from '../components/StatusBadge';
 
 const EVENT_BANNERS = [
@@ -65,6 +68,7 @@ export default function StudentDashboard() {
   const [draft, setDraft] = useState('');
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
 
   // Discovery states (communities, campuses, people, events filters)
   const [communitySearch, setCommunitySearch] = useState('');
@@ -140,6 +144,8 @@ export default function StudentDashboard() {
       });
     } catch (err) {
       notify(err.message || 'Could not load dashboard data.', 'clay');
+    } finally {
+      setInitialLoading(false);
     }
   }, []);
 
@@ -456,7 +462,8 @@ export default function StudentDashboard() {
       {/* ============================================
           HOME / DASHBOARD
           ============================================ */}
-      {tab === 'overview' && (
+      {initialLoading && tab === 'overview' && <DashboardSkeleton cards={3} />}
+      {!initialLoading && tab === 'overview' && (
         <div key="overview" className="anim-enter" style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
           {/* Personalized Editorial Welcome */}
           <div className="grid-asym" style={{ alignItems: 'stretch' }}>
@@ -1275,7 +1282,15 @@ export default function StudentDashboard() {
               </div>
               <div className="field">
                 <label>Branch / degree</label>
-                <input className="input" value={profileForm.branch_degree} onChange={(e) => setProfileForm({ ...profileForm, branch_degree: e.target.value })} />
+                <SearchableSelect
+                  options={DEGREE_BRANCH_OPTIONS}
+                  value={profileForm.branch_degree}
+                  onChange={(val) => setProfileForm({ ...profileForm, branch_degree: val })}
+                  placeholder="Search your branch or degree…"
+                  searchPlaceholder="Type B.Tech, CSE, AI, BBA, Design, MBBS, LLB…"
+                  otherLabel="Other (Enter branch / degree manually)"
+                  customPlaceholder="Type your exact branch or degree"
+                />
               </div>
               <div className="field">
                 <label>City / area</label>

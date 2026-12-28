@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
-const INTRO_STORAGE_KEY = 'cc_brand_intro_seen_v1';
-const TOTAL_DURATION_MS = 3500;
-const EXIT_START_MS = 2950;
+const TOTAL_DURATION_MS = 2850;
+const EXIT_START_MS = 2350;
 
 export default function BrandIntro({ onComplete }) {
   const [phase, setPhase] = useState('playing'); // playing | exiting | done
@@ -13,23 +12,10 @@ export default function BrandIntro({ onComplete }) {
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    let alreadySeen = false;
-    try {
-      alreadySeen = sessionStorage.getItem(INTRO_STORAGE_KEY) === '1';
-    } catch {
-      alreadySeen = false;
-    }
-
-    if (reducedMotion || alreadySeen) {
+    if (reducedMotion) {
       setPhase('done');
       onComplete?.();
       return undefined;
-    }
-
-    try {
-      sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
-    } catch {
-      // ignore storage errors
     }
 
     const exitTimer = setTimeout(() => setPhase('exiting'), EXIT_START_MS);
@@ -45,16 +31,11 @@ export default function BrandIntro({ onComplete }) {
   }, [onComplete]);
 
   const handleSkip = () => {
-    try {
-      sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
-    } catch {
-      // ignore
-    }
     setPhase('exiting');
     setTimeout(() => {
       setPhase('done');
       onComplete?.();
-    }, 260);
+    }, 240);
   };
 
   if (phase === 'done') return null;
@@ -73,7 +54,6 @@ export default function BrandIntro({ onComplete }) {
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
         >
-          {/* Ambient soft glow that settles behind final emblem */}
           <circle
             className="intro-glow"
             cx="140"
@@ -81,8 +61,6 @@ export default function BrandIntro({ onComplete }) {
             r="56"
             fill="url(#introGlowGrad)"
           />
-
-          {/* Connecting curved arcs (signal waves / connection line) */}
           <path
             className="intro-arc intro-arc-top"
             d="M78 58 Q140 24 202 58"
@@ -97,8 +75,6 @@ export default function BrandIntro({ onComplete }) {
             strokeWidth="2.5"
             strokeLinecap="round"
           />
-
-          {/* Smartphone silhouette forming between the two students, then morphing into the logo square */}
           <rect
             className="intro-frame"
             x="118"
@@ -110,7 +86,6 @@ export default function BrandIntro({ onComplete }) {
             stroke="#E2DAD1"
             strokeWidth="2.2"
           />
-          {/* Subtle phone speaker notch that fades as frame morphs into logo mark */}
           <line
             className="intro-phone-detail"
             x1="133"
@@ -121,8 +96,6 @@ export default function BrandIntro({ onComplete }) {
             strokeWidth="2.2"
             strokeLinecap="round"
           />
-
-          {/* Connection pulse ring at center */}
           <circle
             className="intro-pulse"
             cx="140"
@@ -131,8 +104,6 @@ export default function BrandIntro({ onComplete }) {
             stroke="#BDBB7C"
             strokeWidth="2"
           />
-
-          {/* Two student circles entering from opposite sides & morphing into the actual overlapping logo */}
           <circle
             className="intro-dot-left"
             cx="140"

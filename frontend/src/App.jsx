@@ -1,7 +1,9 @@
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
+import BrandIntro from './components/BrandIntro';
 import { PlaneTransitionProvider } from './components/PlaneTransition';
+import { AppBootSkeleton } from './components/Skeleton';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
 import OnboardingWizard from './pages/OnboardingWizard';
@@ -13,17 +15,7 @@ import LegalPage from './pages/LegalPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 function FullScreenLoader() {
-  return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg-base)' }}>
-      <div style={{ textAlign: 'center' }} className="anim-enter">
-        <div className="brand-logo" style={{ width: 52, height: 52, borderRadius: 16, margin: '0 auto 14px' }}>
-          <span className="brand-logo-dots" />
-        </div>
-        <div className="font-display" style={{ fontSize: 19, color: 'var(--text-primary)' }}>Campus Connect</div>
-        <div className="muted" style={{ fontSize: 13.5, marginTop: 4 }}>Opening your digital campus…</div>
-      </div>
-    </div>
-  );
+  return <AppBootSkeleton />;
 }
 
 function ProtectedRoute({ roles, children }) {
@@ -41,6 +33,7 @@ function ProtectedRoute({ roles, children }) {
 export default function App() {
   return (
     <PlaneTransitionProvider>
+      <BrandIntro />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />

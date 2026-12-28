@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom';
 import { BUDGET_OPTIONS, CAFE_VIBE_OPTIONS, EDITORIAL_IMAGES, formatEventDate, labelFor } from '../lib/constants';
 import AppShell from '../components/AppShell';
 import Modal from '../components/Modal';
+import { DashboardSkeleton } from '../components/Skeleton';
 import StatusBadge from '../components/StatusBadge';
 
 const EMPTY_EVENT = {
@@ -62,6 +63,7 @@ export default function EventManagerDashboard() {
   const [form, setForm] = useState(EMPTY_EVENT);
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
   const notify = (msg, tone = 'sage') => {
@@ -70,7 +72,10 @@ export default function EventManagerDashboard() {
   };
 
   const loadEvents = useCallback(async () => {
-    if (!isApprovedOrganizer) return;
+    if (!isApprovedOrganizer) {
+      setInitialLoading(false);
+      return;
+    }
     try {
       const res = await api.events();
       const list = res.events || [];
@@ -78,6 +83,8 @@ export default function EventManagerDashboard() {
       setSelectedEventId((prev) => (prev && list.some((e) => e.id === prev) ? prev : list[0]?.id || ''));
     } catch (err) {
       notify(err.message, 'clay');
+    } finally {
+      setInitialLoading(false);
     }
   }, [isApprovedOrganizer]);
 
@@ -273,6 +280,10 @@ export default function EventManagerDashboard() {
         </div>
       )}
 
+      {initialLoading ? (
+        <DashboardSkeleton cards={3} />
+      ) : (
+        <>
       <div className="anim-enter" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 14, marginBottom: 24 }}>
         <div>
           <span className="eyebrow" style={{ color: 'var(--apricot-deep)' }}>Host studio</span>
@@ -534,6 +545,8 @@ export default function EventManagerDashboard() {
           </div>
         </form>
       </Modal>
+        </>
+      )}
     </AppShell>
   );
 }
