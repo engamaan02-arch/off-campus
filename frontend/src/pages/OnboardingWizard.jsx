@@ -32,6 +32,7 @@ import {
 import Avatar from '../components/Avatar';
 import CollegeSelect from '../components/CollegeSelect';
 import MultiPrefChips from '../components/MultiPrefChips';
+import { usePlaneTransition } from '../components/PlaneTransition';
 import SearchableSelect from '../components/SearchableSelect';
 import StatusBadge from '../components/StatusBadge';
 
@@ -44,6 +45,7 @@ const STEPS = [
 
 export default function OnboardingWizard() {
   const { user, setUser, refreshMe } = useAuth();
+  const { flyTo } = usePlaneTransition();
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
@@ -143,7 +145,14 @@ export default function OnboardingWizard() {
         setUser(up.user);
       }
       await refreshMe();
-      navigate('/student');
+      const firstName = (form.display_name || form.full_name || '').trim().split(/\s+/)[0];
+      flyTo('/student', {
+        fromLabel: 'PROFILE',
+        toLabel: 'CAMPUS',
+        eyebrow: 'Profile complete · You are in',
+        title: firstName ? `Welcome inside, ${firstName}` : 'Welcome to Campus Connect',
+        subtitle: 'Opening your digital campus, events & match circles…',
+      });
     } catch (err) {
       setError(err.message || 'Could not save your profile.');
     } finally {

@@ -544,6 +544,12 @@ def get_my_groups():
     return jsonify({"groups": groups})
 
 
+@app.get("/api/campuses")
+@require_auth
+def get_live_campuses():
+    return jsonify({"campuses": store.list_active_campuses()})
+
+
 @app.get("/api/groups/<group_id>/messages")
 @require_auth
 def get_messages(group_id: str):

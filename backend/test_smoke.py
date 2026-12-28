@@ -208,7 +208,15 @@ def run_smoke_tests() -> None:
         assert pu["budget_band"] == "150-300, Any budget"
         assert pu["preferred_group_size"] == 0
 
-    print("ALL 17 SECURITY & SMOKE TESTS PASSED")
+        # 18. Live /api/campuses returns aggregate real campuses only (no PII)
+        r_camp = client.get("/api/campuses", headers=student_headers)
+        assert r_camp.status_code == 200
+        camps = r_camp.get_json()["campuses"]
+        assert len(camps) >= 1
+        assert "student_count" in camps[0]
+        assert "email" not in camps[0]
+
+    print("ALL 18 SECURITY & SMOKE TESTS PASSED")
 
 
 if __name__ == "__main__":

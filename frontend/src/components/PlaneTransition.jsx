@@ -84,6 +84,8 @@ export function PlaneTransitionProvider({ children }) {
 
       setState({
         phase: 'entering',
+        fromLabel: options.fromLabel || 'ACCOUNT',
+        toLabel: options.toLabel || 'ONBOARDING',
         eyebrow: options.eyebrow || 'All set · Welcome aboard',
         title: options.title || 'Taking off to onboarding',
         subtitle: options.subtitle || 'Preparing your Campus Connect profile…',
@@ -222,9 +224,9 @@ export function PlaneTransitionProvider({ children }) {
           <div className="plane-transition-stage">
             <div className="plane-route-badge">
               <span className="plane-route-dot" />
-              <span className="mono">ACCOUNT</span>
+              <span className="mono">{state.fromLabel}</span>
               <span className="plane-route-line" />
-              <span className="mono">ONBOARDING</span>
+              <span className="mono">{state.toLabel}</span>
             </div>
 
             <svg

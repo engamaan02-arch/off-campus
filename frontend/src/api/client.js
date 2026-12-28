@@ -78,6 +78,7 @@ export const api = {
   myCafeApplication: () => request('/api/cafe-applications/me'),
 
   groups: () => request('/api/groups'),
+  campuses: () => request('/api/campuses'),
   groupMessages: (groupId) => request(`/api/groups/${groupId}/messages`),
   postMessage: (groupId, body, message_type = 'text') =>
     request(`/api/groups/${groupId}/messages`, { method: 'POST', body: { body, message_type } }),

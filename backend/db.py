@@ -823,6 +823,63 @@ class OffCampusStore:
                 rows = conn.execute("SELECT * FROM profiles ORDER BY created_at DESC").fetchall()
             return [self._row_to_profile(r) for r in rows]
 
+    def list_active_campuses(self) -> List[dict]:
+        """Aggregate non-sensitive campus stats from real active student profiles."""
+        from collections import Counter
+
+        students = [
+            p
+            for p in self.list_profiles(role="student")
+            if p.get("account_status", "active") == "active" and (p.get("college_name") or "").strip()
+        ]
+        buckets: Dict[str, dict] = {}
+        for s in students:
+            raw_name = (s.get("college_name") or "").strip()
+            key = raw_name.lower()
+            entry = buckets.get(key)
+            if not entry:
+                entry = {
+                    "name": raw_name,
+                    "student_count": 0,
+                    "verified_count": 0,
+                    "areas": Counter(),
+                    "interests": Counter(),
+                    "branches": Counter(),
+                }
+                buckets[key] = entry
+            entry["student_count"] += 1
+            if s.get("verification_status") == "approved":
+                entry["verified_count"] += 1
+            area = (s.get("city_area") or "").strip()
+            if area:
+                entry["areas"][area] += 1
+            branch = (s.get("branch_degree") or "").strip()
+            if branch:
+                entry["branches"][branch] += 1
+            for tag in s.get("interests") or []:
+                t = str(tag).strip()
+                if t:
+                    entry["interests"][t] += 1
+
+        out: List[dict] = []
+        for idx, (_key, e) in enumerate(sorted(buckets.items(), key=lambda kv: (-kv[1]["student_count"], kv[1]["name"]))):
+            words = [w for w in e["name"].replace(",", " ").replace("(", " ").replace(")", " ").split() if w]
+            short = "".join(w[0].upper() for w in words[:4] if w[0].isalpha()) or "CC"
+            slug = "".join(ch if ch.isalnum() else "-" for ch in e["name"].lower()).strip("-")[:48] or f"campus-{idx}"
+            out.append(
+                {
+                    "id": slug,
+                    "name": e["name"],
+                    "short": short,
+                    "area": e["areas"].most_common(1)[0][0] if e["areas"] else "Pune",
+                    "student_count": e["student_count"],
+                    "verified_count": e["verified_count"],
+                    "top_interests": [k for k, _ in e["interests"].most_common(4)],
+                    "branches": [k for k, _ in e["branches"].most_common(3)],
+                }
+            )
+        return out
+
     # ------------------------------------------------------------------
     # ID Verification & Signed URL Storage
     # ------------------------------------------------------------------
