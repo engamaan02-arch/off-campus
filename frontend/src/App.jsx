@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
+import { PlaneTransitionProvider } from './components/PlaneTransition';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
 import OnboardingWizard from './pages/OnboardingWizard';
@@ -39,47 +40,49 @@ function ProtectedRoute({ roles, children }) {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<LandingPage />} />
-      <Route path="/auth" element={<AuthPage />} />
-      <Route path="/partner" element={<PartnerApplyPage />} />
-      <Route path="/privacy" element={<LegalPage type="privacy" />} />
-      <Route path="/terms" element={<LegalPage type="terms" />} />
-      <Route path="/safety" element={<LegalPage type="safety" />} />
-      <Route
-        path="/onboarding"
-        element={
-          <ProtectedRoute roles={['student', 'admin']}>
-            <OnboardingWizard />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student"
-        element={
-          <ProtectedRoute roles={['student', 'admin']}>
-            <StudentDashboard />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/organizer"
-        element={
-          <ProtectedRoute>
-            <EventManagerDashboard />
-          </ProtectedRoute>
-        }
-      />
-      <Route path="/manager" element={<Navigate to="/organizer" replace />} />
-      <Route
-        path="/admin"
-        element={
-          <ProtectedRoute roles={['admin']}>
-            <AdminDashboard />
-          </ProtectedRoute>
-        }
-      />
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+    <PlaneTransitionProvider>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/auth" element={<AuthPage />} />
+        <Route path="/partner" element={<PartnerApplyPage />} />
+        <Route path="/privacy" element={<LegalPage type="privacy" />} />
+        <Route path="/terms" element={<LegalPage type="terms" />} />
+        <Route path="/safety" element={<LegalPage type="safety" />} />
+        <Route
+          path="/onboarding"
+          element={
+            <ProtectedRoute roles={['student', 'admin']}>
+              <OnboardingWizard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student"
+          element={
+            <ProtectedRoute roles={['student', 'admin']}>
+              <StudentDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/organizer"
+          element={
+            <ProtectedRoute>
+              <EventManagerDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/manager" element={<Navigate to="/organizer" replace />} />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute roles={['admin']}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </PlaneTransitionProvider>
   );
 }

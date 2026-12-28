@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePlaneTransition } from '../components/PlaneTransition';
 
 const CAROUSEL_SLIDES = [
   {
@@ -107,6 +108,7 @@ export default function AuthPage() {
   const [paused, setPaused] = useState(false);
 
   const { signIn, signUp, demoSignIn, requestPasswordReset, updatePassword, demoEnabled, backendMode } = useAuth();
+  const { flyTo } = usePlaneTransition();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -124,8 +126,14 @@ export default function AuthPage() {
     if (!profile) return;
     if (profile.role === 'admin') navigate('/admin');
     else if (profile.role === 'event_manager') navigate('/organizer');
-    else if (!profile.onboarding_completed) navigate('/onboarding');
-    else navigate('/student');
+    else if (!profile.onboarding_completed) {
+      const firstName = (profile.display_name || profile.full_name || '').trim().split(/\s+/)[0];
+      flyTo('/onboarding', {
+        eyebrow: 'All set · Welcome aboard',
+        title: firstName ? `Taking off, ${firstName}` : 'Taking off to onboarding',
+        subtitle: 'Preparing your Campus Connect profile…',
+      });
+    } else navigate('/student');
   };
 
   const handleSubmit = async (e) => {
